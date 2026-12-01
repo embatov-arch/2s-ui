@@ -788,6 +788,16 @@ export default {
     "unavailable": "Схема ядра недоступна",
     "unsupported": "Тип Outbound недоступен в этом ядре. Сохранённые значения не изменены.",
     "tagRequired": "Укажите тег",
+    "listFormat": "Список ({item})",
+    "kind": {
+      "string": "Текст",
+      "integer": "Целое число",
+      "number": "Число",
+      "boolean": "Логическое значение",
+      "object": "Объект",
+      "array": "Список",
+      "Multiple formats": "Несколько форматов"
+    },
     "fields": {
       "server": "Адрес сервера",
       "server_port": "Порт сервера",

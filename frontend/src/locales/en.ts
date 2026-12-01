@@ -793,6 +793,16 @@ export default {
     "unavailable": "Core schema unavailable",
     "unsupported": "Outbound type unavailable in this core. Stored values are preserved.",
     "tagRequired": "Tag is required",
+    "listFormat": "List ({item})",
+    "kind": {
+      "string": "Text",
+      "integer": "Integer",
+      "number": "Number",
+      "boolean": "Boolean",
+      "object": "Object",
+      "array": "List",
+      "Multiple formats": "Multiple formats"
+    },
     "fields": {
       "server": "Server address",
       "server_port": "Server port",
