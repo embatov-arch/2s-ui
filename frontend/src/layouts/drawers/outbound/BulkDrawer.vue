@@ -67,7 +67,7 @@ import { computed, ref, watch } from 'vue'
 import HttpUtils from '@/plugins/httputil'
 import RandomUtil from '@/plugins/randomUtil'
 import Data from '@/store/modules/data'
-import { Outbound, createOutbound } from '@/types/outbounds'
+import type { Outbound } from '@/types/outbounds'
 import MDrawer from '@/components/ui/MDrawer.vue'
 import Field from '@/components/ui/Field.vue'
 import Btn from '@/components/ui/Btn.vue'
@@ -115,12 +115,13 @@ const linkCheck = async () => {
       })
       if (addUrlTest.value) {
         const urlTestTsg = 'urltest-' + RandomUtil.randomSeq(3)
-        outbounds.value.push(createOutbound('urltest', {
+        outbounds.value.push({
+          type: 'urltest',
           tag: urlTestTsg,
           outbounds: outbounds.value.map((o: Outbound) => o.tag),
           interrupt_exist_connections: false,
           interval: '30s',
-        }))
+        })
       }
     }
   }
