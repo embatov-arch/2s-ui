@@ -689,29 +689,9 @@ func (a *ApiService) ResetTraffic(c *gin.Context) {
 	jsonMsg(c, "resetTraffic", coreErr)
 }
 
-func (a *ApiService) resolveImportedOutbounds(
-	c *gin.Context,
-	outbounds []map[string]interface{},
-) error {
-	host, err := a.canonicalHost(c)
-	if err != nil {
-		return err
-	}
-
-	return a.OutboundService.ResolveImportedOutbounds(
-		outbounds, host, getHostname(c),
-	)
-}
-
 func (a *ApiService) LinkConvert(c *gin.Context) {
 	link := c.Request.FormValue("link")
 	result, _, err := util.GetServerOutbound(link, 0)
-
-	if err == nil && result != nil {
-		err = a.resolveImportedOutbounds(
-			c, []map[string]interface{}{*result},
-		)
-	}
 
 	jsonObj(c, result, err)
 }
@@ -719,10 +699,6 @@ func (a *ApiService) LinkConvert(c *gin.Context) {
 func (a *ApiService) SubConvert(c *gin.Context) {
 	link := c.Request.FormValue("link")
 	result, err := util.GetServerExternalSub(link)
-
-	if err == nil {
-		err = a.resolveImportedOutbounds(c, result)
-	}
 
 	jsonObj(c, result, err)
 }
