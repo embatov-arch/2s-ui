@@ -2,7 +2,14 @@ package service
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
+	"reflect"
+	"strconv"
+	"strings"
+
+	"github.com/sagernet/sing-box/option"
+	"github.com/sagernet/sing-box/schema"
 
 	"github.com/shenaba/2s-ui/database"
 	"github.com/shenaba/2s-ui/database/model"
@@ -12,6 +19,187 @@ import (
 )
 
 type OutboundService struct{}
+
+// ResolveImportedOutbounds resolves known relay addresses
+// using the existing node snapshots.
+func (s *OutboundService) ResolveImportedOutbounds(
+	outbounds []map[string]interface{},
+	localHosts ...string,
+) error {
+	var nodes []model.Inbound
+	err := database.GetDB().
+		Select("type", "addrs", "out_json").
+		Where("node_id IS NOT NULL AND enable = ?", true).
+		Find(&nodes).Error
+	if err != nil {
+		return err
+	}
+
+	for _, out := range outbounds {
+		resolveMultiDomain(out, nodes, localHosts...)
+	}
+
+	return nil
+}
+
+func resolveMultiDomain(
+	out map[string]interface{},
+	nodes []model.Inbound,
+	localHosts ...string,
+) bool {
+	type endpoint struct {
+		host string
+		port int
+	}
+
+	host := func(v interface{}) string {
+		s, _ := v.(string)
+		return strings.ToLower(
+			strings.TrimSuffix(
+				strings.Trim(strings.TrimSpace(s), "[]"),
+				".",
+			),
+		)
+	}
+
+	port := func(v interface{}) int {
+		n, _ := strconv.Atoi(fmt.Sprint(v))
+		if n < 1 || n > 65535 {
+			return 0
+		}
+		return n
+	}
+
+	isLocal := func(s string) bool {
+		for _, h := range localHosts {
+			if s != "" && s == host(h) {
+				return true
+			}
+		}
+		return false
+	}
+
+	source := endpoint{
+		host(out["server"]),
+		port(out["server_port"]),
+	}
+
+	if !isLocal(source.host) || source.port == 0 {
+		return false
+	}
+
+	// These have their own connection semantics.
+	for _, key := range []string{
+		"realm", "detour", "server_ports",
+	} {
+		if _, ok := out[key]; ok {
+			return false
+		}
+	}
+
+	tls, _ := out["tls"].(map[string]interface{})
+	sni := host(tls["server_name"])
+
+	if tls["enabled"] == true && sni == "" {
+		sni = source.host
+	}
+
+	var target endpoint
+
+	for _, node := range nodes {
+		typ, _ := out["type"].(string)
+
+		if node.Type != typ &&
+			!(node.Type == "mixed" &&
+				(typ == "socks" || typ == "http")) {
+			continue
+		}
+
+		var base map[string]interface{}
+		var rows []map[string]interface{}
+
+		if json.Unmarshal(node.OutJson, &base) != nil ||
+			json.Unmarshal(node.Addrs, &rows) != nil {
+			continue
+		}
+
+		dest := endpoint{
+			host(base["server"]),
+			port(base["server_port"]),
+		}
+
+		if dest.host == "" ||
+			dest.port == 0 || isLocal(dest.host) {
+			continue
+		}
+
+		baseTLS, _ := base["tls"].(map[string]interface{})
+
+		for _, row := range rows {
+			if host(row["server"]) != source.host ||
+				port(row["server_port"]) != source.port {
+				continue
+			}
+
+			rowTLS, _ := row["tls"].(map[string]interface{})
+
+			enabled, exists := rowTLS["enabled"]
+			if !exists {
+				enabled = baseTLS["enabled"]
+			}
+
+			if (enabled == true) != (tls["enabled"] == true) {
+				continue
+			}
+
+			name, exists := rowTLS["server_name"]
+			if !exists {
+				name = baseTLS["server_name"]
+			}
+
+			expected := host(name)
+
+			if enabled == true && expected == "" {
+				expected = source.host
+			}
+
+			if sni != expected {
+				continue
+			}
+
+			// Do not guess between different destinations.
+			if target.host != "" && target != dest {
+				return false
+			}
+
+			target = dest
+		}
+	}
+
+	if target.host == "" {
+		return false
+	}
+
+	// Preserve the effective TLS identity.
+	if tls["enabled"] == true &&
+		host(tls["server_name"]) == "" {
+		tls["server_name"] = sni
+	}
+
+	out["server"] = target.host
+	out["server_port"] = target.port
+
+	return true
+}
+
+// Schema describes the exact outbound options registered in the embedded core.
+// This does not start a box or make network connections.
+func (o *OutboundService) Schema() (json.RawMessage, error) {
+	if corePtr == nil {
+		return nil, common.NewError("core not initialized")
+	}
+	return schema.Generate(corePtr.GetCtx(), reflect.TypeFor[option.Outbound]())
+}
 
 func (o *OutboundService) GetAll() (*[]map[string]interface{}, error) {
 	db := database.GetDB()
@@ -114,11 +302,11 @@ func (s *OutboundService) Save(tx *gorm.DB, act string, data json.RawMessage) (r
 			}
 		}
 
+		configData, err := outbound.MarshalJSON()
+		if err != nil {
+			return false, err
+		}
 		if corePtr.IsRunning() {
-			configData, err := outbound.MarshalJSON()
-			if err != nil {
-				return false, err
-			}
 			var old model.Outbound
 			if act == "edit" {
 				err = tx.Model(model.Outbound{}).Where("id = ?", outbound.Id).Find(&old).Error
@@ -167,6 +355,8 @@ func (s *OutboundService) Save(tx *gorm.DB, act string, data json.RawMessage) (r
 					return false, err
 				}
 			}
+		} else if err := corePtr.ValidateConfig(append(append([]byte(`{"outbounds":[`), configData...), []byte(`]}`)...)); err != nil {
+			return false, err
 		}
 
 		err = tx.Save(&outbound).Error
