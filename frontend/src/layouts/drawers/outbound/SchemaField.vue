@@ -1,6 +1,29 @@
 <template>
   <div class="schema-field">
-    <template v-if="options.length">
+    <template v-if="simpleAlpn">
+      <Field :label="label || 'ALPN'">
+        <MultiPick
+          :model-value="alpnValues"
+          :options="alpnChoices"
+          @update:model-value="setAlpn" />
+        <div class="schema-inline">
+          <Pop :min-width="210">
+            <template #trigger="{ toggle }">
+              <Btn sm variant="subtle" @click="toggle">
+                {{ $t('actions.add') }}
+              </Btn>
+            </template>
+            <div class="schema-inline">
+              <input v-model="customAlpn" class="input mono"
+                placeholder="ALPN"
+                @keydown.enter.prevent="addAlpn" />
+              <Btn sm @click="addAlpn">+</Btn>
+            </div>
+          </Pop>
+        </div>
+      </Field>
+    </template>
+    <template v-else-if="options.length">
       <Field :label="label || $t('outSchema.variant')" :hint="$t('outSchema.variantHint')">
         <Select :model-value="selected" @update:model-value="changeVariant">
           <option v-for="(variant, i) in options" :key="i" :value="i">{{ variantLabel(root, variant) }}</option>
@@ -10,36 +33,60 @@
         :references="references" :hidden="hidden" :primary="primary" :name="name" @update:model-value="update" />
     </template>
     <template v-else-if="n.type === 'object' && (modelValue === undefined || objectValue(modelValue))">
-      <div v-if="label" class="section-title">{{ label }}</div>
-      <div class="schema-object-grid" :class="{ 'nested-fields': !!label }">
-        <template v-for="k in shown" :key="k">
-          <div class="schema-row" :class="{ 'endpoint-field': pairedEndpoint && ['server', 'server_port'].includes(k) }">
-            <div class="schema-value">
-              <Btn v-if="!own(obj, k) && complex(property(k))" sm @click="set(k, initial(root, property(k)))">+ {{ fieldLabel(k) }}</Btn>
-              <details v-else-if="isSection(property(k))"
-                class="schema-section"
-                :open="required.has(k) || k === 'tls'">
-                <summary>{{ fieldLabel(k) }}</summary>
-                <SchemaField :root="root" :node="property(k)"
-                  :model-value="obj[k]" :name="k"
-                  :references="references"
-                  @update:model-value="set(k, $event)" />
-              </details>
-              <SchemaField v-else :root="root" :node="property(k)" :model-value="obj[k]" :label="fieldLabel(k) + (required.has(k) ? ' *' : '')"
-                :name="k" :references="references" @update:model-value="set(k, $event)" />
+      <div v-if="label || optionKeys.length"
+        class="schema-heading">
+        <SectionLabel v-if="label">{{ label }}</SectionLabel>
+        <div style="flex: 1;" />
+        <Pop v-if="optionKeys.length" :min-width="210">
+          <template #trigger="{ toggle }">
+            <Btn variant="subtle" sm @click="toggle">
+              {{ $t('rule.options') }}
+            </Btn>
+          </template>
+          <div class="schema-option-list">
+            <div v-for="k in optionKeys" :key="k" class="pop-item">
+              <SwitchLabel
+                :label="fieldLabel(k)"
+                :model-value="own(obj, k)"
+                @update:model-value="toggleParameter(k, $event)" />
             </div>
-            <Btn v-if="own(obj, k) && !required.has(k)" sm :title="$t('actions.del')" @click="set(k, undefined)">×</Btn>
+          </div>
+        </Pop>
+      </div>
+
+      <div class="grid2 schema-grid">
+        <template v-for="k in shown" :key="k">
+          <div :class="{
+            'endpoint-field': pairedEndpoint &&
+              ['server', 'server_port'].includes(k)
+          }">
+            <SwitchLabel
+              v-if="!own(obj, k) && !required.has(k) && complex(property(k))"
+              :model-value="false"
+              :label="fieldLabel(k)"
+              @update:model-value="toggleParameter(k, $event)" />
+
+            <MSwitchRow
+              v-else-if="name === 'tls' && k === 'enabled' &&
+                resolve(root, property(k)).type === 'boolean' &&
+                !resolve(root, property(k)).enum &&
+                !own(resolve(root, property(k)), 'const')"
+              :model-value="obj[k] === true"
+              :label="$t('ui.tlsTitle')"
+              :desc="$t('ui.tlsDesc')"
+              @update:model-value="set(k, $event)" />
+
+            <SchemaField v-else
+              :root="root"
+              :node="property(k)"
+              :model-value="obj[k]"
+              :label="fieldLabel(k) + (required.has(k) ? ' *' : '')"
+              :name="k"
+              :references="references"
+              @update:model-value="set(k, $event)" />
           </div>
         </template>
-        <details v-if="available.length" class="schema-section">
-          <summary>{{ $t('outSchema.advanced') }}</summary>
-          <Field :label="$t('outSchema.addParameter')">
-          <Select model-value="" @update:model-value="add">
-            <option value="">—</option>
-            <option v-for="k in available" :key="k" :value="k">{{ fieldLabel(k) }}</option>
-          </Select>
-          </Field>
-        </details>
+
         <Field v-if="mapSchema" :label="$t('outSchema.addEntry')">
           <div class="schema-row">
             <input v-model="newKey" class="input mono schema-value" :placeholder="$t('outSchema.name')" @keydown.enter.prevent="addKey" />
@@ -50,23 +97,27 @@
     </template>
     <template v-else-if="n.type === 'array' && (modelValue === undefined || Array.isArray(modelValue)) && n.items">
       <Field :label="label" :mb="4" />
-      <div class="nested-fields">
+      <div class="schema-list">
         <div v-for="(item, i) in list" :key="i" class="schema-row">
           <div class="schema-value">
             <SchemaField :root="root" :node="n.items" :model-value="item" :references="references" :name="name" @update:model-value="setItem(i, $event)" />
           </div>
-          <Btn sm :title="$t('actions.del')" @click="setItem(i, undefined)">×</Btn>
+          <Btn sm variant="subtle" @click="setItem(i, undefined)">
+            {{ $t('actions.del') }}
+          </Btn>
         </div>
         <Btn sm @click="update([...list, initial(root, n.items!)])">+ {{ $t('actions.add') }}</Btn>
       </div>
     </template>
-    <div v-else-if="n.type === 'boolean' && !n.enum && !own(n, 'const')" class="schema-bool">
-      <div>
-        <div>{{ label }}</div>
-        <small v-if="modelValue === undefined">{{ $t('outSchema.coreDefault') }}</small>
-      </div>
-      <Toggle :model-value="modelValue === true"
+    <div v-else-if="n.type === 'boolean' && !n.enum && !own(n, 'const')"
+      class="schema-bool">
+      <SwitchLabel
+        :label="label || name || ''"
+        :model-value="modelValue === true"
         @update:model-value="update" />
+      <small v-if="modelValue === undefined">
+        {{ $t('outSchema.coreDefault') }}
+      </small>
     </div>
     <Field v-else :label="label" :hint="hint" :mb="4">
       <input v-if="own(n, 'const')" class="input mono" readonly :value="String(n.const)" />
@@ -92,7 +143,12 @@
 <script lang="ts" setup>
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import Toggle from '@/components/ui/Toggle.vue'
+import Pop from '@/components/ui/Pop.vue'
+import SwitchLabel from '@/components/ui/SwitchLabel.vue'
+import SectionLabel from '@/components/ui/SectionLabel.vue'
+import MSwitchRow from '@/components/ui/MSwitchRow.vue'
+import MultiPick from '@/components/ui/MultiPick.vue'
+import { ALPN_OPTIONS } from '@/types/tls'
 import Field from '@/components/ui/Field.vue'
 import Select from '@/components/ui/Select.vue'
 import Btn from '@/components/ui/Btn.vue'
@@ -121,13 +177,6 @@ const required = computed(() => new Set(n.value.required ?? []))
 const mapSchema = computed(() => typeof n.value.additionalProperties === 'object' ? n.value.additionalProperties : undefined)
 const property = (k: string): Schema => own(n.value.properties ?? {}, k) ? n.value.properties![k]! : mapSchema.value ?? {}
 const complex = (p: Schema) => { const r = resolve(props.root, p); return r.type === 'object' || r.type === 'array' || alternatives(props.root, r).length > 0 }
-const isSection = (p: Schema) => {
-  const r = resolve(props.root, p)
-  return r.type === 'object' ||
-    alternatives(props.root, r).some(
-      item => resolve(props.root, item).type === 'object'
-    )
-}
 const visible = (k: string) => !props.hidden?.includes(k) && !own(property(k), 'const')
 const nestedPrimary = ['enabled', 'server_name', 'password', 'public_key', 'short_id', 'fingerprint', 'path', 'service_name', 'headers', 'version', 'protocol', 'server']
 const shown = computed(() => [...new Set([...(props.primary ?? nestedPrimary).filter(k => own(n.value.properties ?? {}, k)), ...required.value, ...Object.keys(obj.value)])].filter(visible))
@@ -135,9 +184,62 @@ const pairedEndpoint = computed(() =>
   shown.value.includes('server') &&
   shown.value.includes('server_port')
 )
-const available = computed(() => Object.keys(n.value.properties ?? {}).filter(k => visible(k) && !shown.value.includes(k)))
+const optionKeys = computed(() => [...new Set([
+  ...Object.keys(n.value.properties ?? {}),
+  ...Object.keys(obj.value)
+])].filter(k => visible(k) && !required.value.has(k)))
 function set(k: string, value: any) { const next = { ...obj.value }; if (value === undefined) delete next[k]; else Object.defineProperty(next, k, { value, enumerable: true, configurable: true, writable: true }); update(next) }
-function add(k: string) { if (available.value.includes(k)) set(k, initial(props.root, property(k))) }
+function toggleParameter(k: string, enabled: boolean) {
+  if (!optionKeys.value.includes(k)) return
+  if (!enabled) {
+    set(k, undefined)
+  } else if (!own(obj.value, k)) {
+    set(k, initial(props.root, property(k)))
+  }
+}
+const alpnArray = computed(() =>
+  [n.value, ...options.value.map(p => resolve(props.root, p))]
+    .find(p => p.type === 'array' && p.items &&
+      resolve(props.root, p.items).type === 'string')
+)
+const simpleAlpn = computed(() =>
+  props.name === 'alpn' && !!alpnArray.value &&
+  (props.modelValue === undefined ||
+    typeof props.modelValue === 'string' ||
+    (Array.isArray(props.modelValue) &&
+      props.modelValue.every(v => typeof v === 'string')))
+)
+const alpnValues = computed<string[]>(() =>
+  Array.isArray(props.modelValue)
+    ? props.modelValue
+    : typeof props.modelValue === 'string'
+      ? [props.modelValue] : []
+)
+const alpnChoices = computed(() => [...new Set([
+  ...ALPN_OPTIONS, ...alpnValues.value
+])].filter(v => !alpnArray.value?.items ||
+  matches(props.root, alpnArray.value.items, v) ||
+  alpnValues.value.includes(v)
+))
+function setAlpn(values: string[]) {
+  if (typeof props.modelValue === 'string' &&
+    values.length === 1 &&
+    matches(props.root, n.value, values[0])) {
+    update(values[0])
+  } else if (matches(props.root, n.value, values)) {
+    update(values)
+  }
+}
+const customAlpn = ref('')
+function addAlpn() {
+  const value = customAlpn.value.trim()
+  if (!value || alpnValues.value.includes(value)) return
+  const next = [...alpnValues.value, value]
+  if (matches(props.root, n.value, next)) {
+    setAlpn(next)
+    customAlpn.value = ''
+  }
+}
 const newKey = ref('')
 function addKey() { const k = newKey.value.trim(); if (k && !own(obj.value, k) && mapSchema.value) { set(k, initial(props.root, mapSchema.value)); newKey.value = '' } }
 function setItem(i: number, v: any) { const next = [...list.value]; if (v === undefined) next.splice(i, 1); else next[i] = v; update(next) }
@@ -158,52 +260,48 @@ function numberInput(e: Event) { const el = e.target as HTMLInputElement; update
 </script>
 
 <style scoped>
-.schema-row { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 5px; }
-.schema-value { flex: 1; min-width: 0; }
-.nested-fields { border-left: 1px solid var(--line-2); padding-left: 10px; margin-bottom: 12px; }
-.section-title { font-weight: 600; margin-bottom: 8px; overflow-wrap: anywhere; }
-.schema-object-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-  gap: 8px;
+.schema-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
 }
-.schema-object-grid > * {
+.schema-grid > * {
   grid-column: 1 / -1;
   min-width: 0;
 }
-.schema-object-grid > .endpoint-field {
+.schema-grid > .endpoint-field {
   grid-column: auto;
 }
-.schema-section {
-  background: var(--surface-2);
-  border: 1px solid var(--line-2);
-  border-radius: 12px;
-  padding: 12px;
+.schema-option-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px;
+  max-height: 50vh;
+  overflow-y: auto;
 }
-.schema-section > summary {
-  cursor: pointer;
-  font-size: 13px;
-  font-weight: 600;
-  overflow-wrap: anywhere;
+.schema-row, .schema-inline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
 }
-.schema-section[open] > summary {
+.schema-value {
+  flex: 1;
+  min-width: 0;
+}
+.schema-list {
   margin-bottom: 12px;
 }
 .schema-bool {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 10px 12px;
-  border-radius: 10px;
-  background: var(--surface-3);
+  gap: 8px;
+  margin-bottom: 8px;
 }
 .schema-bool small {
   color: var(--text-3);
-}
-@media (max-width: 400px) {
-  .schema-object-grid > .endpoint-field {
-    grid-column: 1 / -1;
-  }
 }
 </style>
