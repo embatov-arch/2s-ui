@@ -1109,6 +1109,28 @@ func (a *ApiService) TestNode(c *gin.Context) {
 	jsonObj(c, status, err)
 }
 
+func (a *ApiService) GetNodeOutboundClients(c *gin.Context) {
+	id, err := strconv.ParseUint(c.Query("id"), 10, 64)
+	if err != nil || id == 0 {
+		jsonMsg(c, "nodeOutboundClients", common.NewError("invalid node id"))
+		return
+	}
+	clients, err := a.NodeSyncService.FetchNodeOutboundClients(uint(id))
+	jsonObj(c, clients, err)
+}
+
+func (a *ApiService) PreviewNodeOutbounds(c *gin.Context) {
+	id, err := strconv.ParseUint(c.PostForm("id"), 10, 64)
+	clientID, clientErr := strconv.ParseUint(c.PostForm("clientId"), 10, 64)
+	var ids []uint
+	if err != nil || clientErr != nil || json.Unmarshal([]byte(c.PostForm("inboundIds")), &ids) != nil {
+		jsonMsg(c, "previewNodeOutbounds", common.NewError("invalid node, client or inbound ids"))
+		return
+	}
+	outbounds, err := a.NodeSyncService.PreviewNodeOutbounds(uint(id), uint(clientID), ids)
+	jsonObj(c, outbounds, err)
+}
+
 func (a *ApiService) GetNodeInbounds(c *gin.Context) {
 	id, err := strconv.ParseUint(c.Query("id"), 10, 64)
 	if err != nil {
