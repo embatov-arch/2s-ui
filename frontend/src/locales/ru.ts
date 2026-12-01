@@ -774,7 +774,6 @@ export default {
   },
   outSchema: {
     "advanced": "Дополнительные параметры",
-    "addParameter": "Добавить параметр",
     "addEntry": "Добавить запись",
     "coreDefault": "Значение ядра по умолчанию",
     "variant": "Формат",

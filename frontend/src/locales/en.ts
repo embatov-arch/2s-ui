@@ -779,7 +779,6 @@ export default {
   },
   outSchema: {
     "advanced": "Advanced parameters",
-    "addParameter": "Add parameter",
     "addEntry": "Add entry",
     "coreDefault": "Core default",
     "variant": "Format",
