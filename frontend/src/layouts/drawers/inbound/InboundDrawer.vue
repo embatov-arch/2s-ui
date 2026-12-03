@@ -44,7 +44,31 @@
 
       <!-- ===================== Server side ===================== -->
       <template v-if="side === 's'">
-        <template v-if="specialInbound">
+        <!-- Original design: one hand-made form per protocol. The generated form below is
+             only a fallback for a type this panel has no form for. -->
+        <template v-if="handForm">
+          <template v-if="!NoListen.includes(inbound.type)">
+            <Listen :data="inbound" :in-tags="inTags" :proxy-protocol="proxyProtocolOffered" />
+            <hr class="form-divider" />
+          </template>
+          <Direct v-if="inbound.type == InTypes.Direct" :data="inbound" />
+          <Shadowsocks v-if="inbound.type == InTypes.Shadowsocks" :data="inbound" />
+          <Hysteria v-if="inbound.type == InTypes.Hysteria" :data="inbound" />
+          <Hysteria2 v-if="inbound.type == InTypes.Hysteria2" :data="inbound" />
+          <Naive v-if="inbound.type == InTypes.Naive" direction="in" :data="inbound" />
+          <ShadowTls v-if="inbound.type == InTypes.ShadowTLS" :data="inbound" />
+          <Tuic v-if="inbound.type == InTypes.TUIC" direction="in" :data="inbound" />
+          <Tun v-if="inbound.type == InTypes.Tun" :data="inbound" />
+          <AnyTls v-if="inbound.type == InTypes.AnyTls" direction="in" :data="inbound" />
+          <Mieru v-if="inbound.type == InTypes.Mieru" direction="in" :data="inbound" />
+          <Snell v-if="inbound.type == InTypes.Snell" direction="in" :data="inbound" />
+          <Cloudflared v-if="inbound.type == InTypes.Cloudflared" :data="inbound" />
+          <TProxy v-if="inbound.type == InTypes.TProxy" :inbound="inbound" />
+          <Transport v-if="Object.hasOwn(inbound, 'transport') && inbound.type != InTypes.Mieru" :data="inbound" />
+          <Multiplex v-if="muxAvailable" direction="in" :data="inbound" />
+        </template>
+
+        <template v-else-if="specialInbound">
           <Listen
             :data="inbound"
             :in-tags="inTags"
@@ -208,6 +232,17 @@ import IconBtn from '@/components/ui/IconBtn.vue'
 import MHint from '@/components/ui/MHint.vue'
 import Listen from '@/components/forms/out/Listen.vue'
 import Shadowsocks from '@/components/forms/in/Shadowsocks.vue'
+import Direct from '@/components/forms/in/Direct.vue'
+import Hysteria from '@/components/forms/in/Hysteria.vue'
+import Hysteria2 from '@/components/forms/in/Hysteria2.vue'
+import Naive from '@/components/forms/in/Naive.vue'
+import Tuic from '@/components/forms/in/Tuic.vue'
+import Tun from '@/components/forms/in/Tun.vue'
+import AnyTls from '@/components/forms/in/AnyTls.vue'
+import Mieru from '@/components/forms/in/Mieru.vue'
+import Cloudflared from '@/components/forms/in/Cloudflared.vue'
+import TProxy from '@/components/forms/in/TProxy.vue'
+import Transport from '@/components/forms/out/Transport.vue'
 import ShadowTls from '@/components/forms/in/ShadowTls.vue'
 import Snell from '@/components/forms/out/protocols/Snell.vue'
 import Users from '@/components/forms/in/Users.vue'
@@ -307,6 +342,10 @@ const nativeCatalog = computed<Record<string, Schema[]>>(() =>
   nativeInboundSchema.value
     ? catalog(nativeInboundSchema.value)
     : {}
+)
+
+const handForm = computed(() =>
+  ([...proxyTypes, ...localTypes] as string[]).includes(inbound.value.type)
 )
 
 const specialInbound = computed(() =>
@@ -647,7 +686,7 @@ const add_addr = () => {
 
 const saveChanges = async () => {
   if (!props.visible || loading.value) return
-  if (!specialInbound.value && (
+  if (!handForm.value && !specialInbound.value && (
     nativeLoading.value ||
     !nativeInboundSchema.value ||
     !nativeActive.value
