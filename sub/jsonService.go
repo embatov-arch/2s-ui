@@ -62,7 +62,7 @@ func (j *JsonService) GetJson(subId string, format string) (*string, []string, e
 		return nil, nil, err
 	}
 
-	*outbounds, *outTags, links = dropSingBoxUnsupported(*outbounds, *outTags, links)
+	// Personal build: the custom client supports Mieru.
 
 	extOutbounds, extTags := j.LinkService.GetExternalOutbounds(&client.Links)
 	*outbounds = append(*outbounds, extOutbounds...)
@@ -574,7 +574,7 @@ func (j *JsonService) addDefaultOutbounds(outbounds *[]map[string]interface{}, o
 			"type": "urltest",
 			// Deref: a *[]string would marshal to null when the slice is nil.
 			"outbounds": *outTags,
-			"url":       "http://www.gstatic.com/generate_204",
+			"url":       "https://ya.ru/",
 			"interval":  "10m",
 			"tolerance": 50,
 		},

@@ -55,8 +55,6 @@ func (a *APIHandler) postHandler(c *gin.Context) {
 		a.ApiService.Save(c, loginUser, true, hostname)
 	case "adoptInbounds":
 		a.ApiService.AdoptInbounds(c, loginUser)
-	case "previewNodeOutbounds":
-		a.ApiService.PreviewNodeOutbounds(c)
 	case "reconcileNode":
 		a.ApiService.ReconcileNode(c)
 	case "excludePkgRefresh":
@@ -162,8 +160,6 @@ func (a *APIHandler) getHandler(c *gin.Context) {
 		a.ApiService.GetCheckOutbound(c)
 	case "nodeInbounds":
 		a.ApiService.GetNodeInbounds(c)
-	case "nodeOutboundClients":
-		a.ApiService.GetNodeOutboundClients(c)
 	case "detectNginx":
 		a.ApiService.DetectNginx(c)
 	case "certs":

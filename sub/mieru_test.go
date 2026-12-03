@@ -46,35 +46,64 @@ func seedMieruClient(t *testing.T, subId string) {
 	}
 }
 
-// Upstream sing-box has no mieru outbound and refuses a whole config over one
-// type it does not know, so the sing-box subscription leaves mieru out -- and
-// keeps everything else, which is the point of leaving it out.
-func TestGetJson_LeavesMieruOut(t *testing.T) {
+// The personal client supports Mieru.
+func TestGetJson_CarriesMieru(t *testing.T) {
 	setupSubDB(t)
 	seedMieruClient(t, "mieru-sub")
 
+	tcp := &model.Inbound{
+		Type: "mieru", Tag: "mieru-tcp",
+		Addrs:   json.RawMessage(`[]`),
+		OutJson: json.RawMessage(`{"type":"mieru","tag":"mieru-tcp","server":"example.com","server_port":2999,"transport":"TCP"}`),
+		Options: json.RawMessage(`{"listen_port":2999,"transport":"TCP"}`),
+	}
+
+	db := database.GetDB()
+	if err := db.Create(tcp).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	var client model.Client
+	if err := db.Where("name = ?", "mieru-sub").First(&client).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	var ids []uint
+	if err := json.Unmarshal(client.Inbounds, &ids); err != nil {
+		t.Fatal(err)
+	}
+	ids = append(ids, tcp.Id)
+	rawIDs, err := json.Marshal(ids)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Model(&client).Update("inbounds", json.RawMessage(rawIDs)).Error; err != nil {
+		t.Fatal(err)
+	}
+
 	raw, _, err := (&JsonService{}).GetJson("mieru-sub", "json")
 	if err != nil {
-		t.Fatalf("GetJson: %v", err)
+		t.Fatal(err)
 	}
-	sawVless := false
+
+	seen := map[string]bool{}
 	for _, ob := range outboundsOf(t, *raw) {
-		if ob["type"] == "mieru" {
-			t.Fatalf("mieru outbound in the sing-box subscription:\n%s", *raw)
-		}
-		if ob["type"] == "vless" {
-			sawVless = true
-		}
-		if refs, ok := ob["outbounds"].([]interface{}); ok {
-			for _, r := range refs {
-				if r == "mieru-in" {
-					t.Fatalf("group %v still names the dropped mieru outbound:\n%s", ob["tag"], *raw)
-				}
+		switch ob["type"] {
+		case "mieru":
+			transport, _ := ob["transport"].(string)
+			seen[transport] = true
+			if ob["username"] != "mieru-sub" || ob["password"] != "pw" {
+				t.Fatal("incorrect Mieru credentials")
 			}
+		case "vless":
+			seen["vless"] = true
 		}
 	}
-	if !sawVless {
-		t.Fatalf("the vless node went missing with mieru:\n%s", *raw)
+
+	for _, typ := range []string{"TCP", "UDP", "vless"} {
+		if !seen[typ] {
+			t.Fatalf("missing outbound: %s", typ)
+		}
 	}
 }
 
