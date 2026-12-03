@@ -559,15 +559,15 @@ func (a *ApiService) Save(c *gin.Context, loginUser string, fanout bool, hostnam
 	act := c.Request.FormValue("action")
 	data := c.Request.FormValue("data")
 	initUsers := c.Request.FormValue("initUsers")
-	result, err := a.ConfigService.Save(obj, act, json.RawMessage(data), initUsers, loginUser, hostname)
+	result, err := a.ConfigService.Save(obj, act, json.RawMessage(data), initUsers, loginUser, hostname, fanout)
 	if err != nil {
 		jsonMsg(c, "save", err)
 		return
 	}
+
 	if fanout && (obj == "clients" || obj == "inbounds") {
-		// Fire-and-forget: network IO must not block the save's DB txn (already
-		// committed) or the HTTP response. Unrelated nodes are a cheap no-op diff.
-		a.NodeSyncService.MarkAllDirty()
+		// The pending state is already committed.
+		// Remote IO belongs to the node controller.
 		go a.NodeSyncService.ReconcileDirtyOnline()
 	}
 	resp, err := a.savedRows(result)

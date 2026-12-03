@@ -15,6 +15,19 @@
     </template>
     <!-- Client side (out_json) -->
     <template v-if="direction === 'out_json'">
+      <Field label="HTTPS / QUIC">
+        <Select v-model="clientTransport">
+          <option value="https" :disabled="listenerNetwork === 'udp'">HTTPS (HTTP/2)</option>
+          <option value="quic" :disabled="listenerNetwork === 'tcp'">QUIC (HTTP/3)</option>
+        </Select>
+      </Field>
+      <Field v-if="clientTransport === 'quic'" :label="$t('types.naive.quicCongestion')">
+        <Select v-model="quicCongestion">
+          <option value="">—</option>
+          <option v-for="c in ['bbr', 'bbr2', 'cubic', 'reno']" :key="c" :value="c">{{ c }}</option>
+        </Select>
+      </Field>
+
       <Field :label="$t('types.naive.insecureConcurrency')">
         <input class="input mono" type="number" min="0" v-model.number="insecure_concurrency" />
       </Field>
@@ -35,7 +48,19 @@ import SwitchLabel from '@/components/ui/SwitchLabel.vue'
 import Network from '../out/Network.vue'
 import Headers from '../out/Headers.vue'
 
-const props = defineProps<{ data: any; direction?: string }>()
+const props = defineProps<{ data: any; direction?: string; listenerNetwork?: string }>()
+
+
+const clientTransport = computed({
+  get: (): string => {
+    if (props.listenerNetwork === 'udp') return 'quic'
+    if (props.listenerNetwork === 'tcp') return 'https'
+    return props.data.quic === true ? 'quic' : 'https'
+  },
+  set: (v: string) => {
+    props.data.quic = v === 'quic'
+  },
+})
 
 const inbCngs = [
   { title: 'BBR', value: 'bbr' },

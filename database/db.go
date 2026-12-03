@@ -219,6 +219,9 @@ func InitDB(dbPath string) error {
 	if err := migrateReplicaLinks(); err != nil {
 		return err
 	}
+	if err := migrateNaiveLinks(); err != nil {
+		return err
+	}
 	// The two deprecations that cannot be migrated without changing how names
 	// resolve are reported for the operator instead; see migrateSingBox114.
 	reportSingBox114Manual()

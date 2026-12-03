@@ -73,32 +73,6 @@ type ConfigService struct {
 	NodeService
 }
 
-// SingBoxConfig is the shape GetConfig decodes the stored base config into
-// before filling in the objects held in the database. Every top-level sing-box
-// key has to be listed here: anything missing is silently dropped on the way
-// through, even when the operator wrote it by hand.
-type SingBoxConfig struct {
-	Schema string          `json:"$schema,omitempty"`
-	Log    json.RawMessage `json:"log"`
-	Dns    json.RawMessage `json:"dns"`
-	Ntp    json.RawMessage `json:"ntp"`
-	// Global certificate store settings, and the shared certificate providers
-	// referenced by tag from a TLS config's certificate_provider. Providers are
-	// edited alongside the TLS configs but stored in the base config.
-	Certificate          json.RawMessage   `json:"certificate,omitempty"`
-	CertificateProviders []json.RawMessage `json:"certificate_providers,omitempty"`
-	// Named HTTP clients, referenced by remote rule-sets and by
-	// route.default_http_client.
-	HTTPClients       []json.RawMessage `json:"http_clients,omitempty"`
-	NetworkNamespaces []json.RawMessage `json:"network_namespaces,omitempty"`
-	Inbounds          []json.RawMessage `json:"inbounds"`
-	Outbounds         []json.RawMessage `json:"outbounds"`
-	Services          []json.RawMessage `json:"services"`
-	Endpoints         []json.RawMessage `json:"endpoints"`
-	Route             json.RawMessage   `json:"route"`
-	Experimental      json.RawMessage   `json:"experimental"`
-}
-
 func NewConfigService(c *core.Core) *ConfigService {
 	corePtr = c
 	// The gate is read per connection rather than captured by each tracker, so
@@ -118,29 +92,37 @@ func (s *ConfigService) GetConfig(data string) (*[]byte, error) {
 			return nil, err
 		}
 	}
-	singboxConfig := SingBoxConfig{}
-	err = json.Unmarshal([]byte(data), &singboxConfig)
-	if err != nil {
+
+	var config map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(data), &config); err != nil {
 		return nil, err
+	}
+	if config == nil {
+		return nil, common.NewError("invalid config: expected JSON object")
 	}
 
-	singboxConfig.Inbounds, err = s.InboundService.GetAllConfig(database.GetDB())
-	if err != nil {
-		return nil, err
+	db := database.GetDB()
+	for _, source := range []struct {
+		key string
+		get func(*gorm.DB) ([]json.RawMessage, error)
+	}{
+		{"inbounds", s.InboundService.GetAllConfig},
+		{"outbounds", s.OutboundService.GetAllConfig},
+		{"services", s.ServicesService.GetAllConfig},
+		{"endpoints", s.EndpointService.GetAllConfig},
+	} {
+		rows, err := source.get(db)
+		if err != nil {
+			return nil, err
+		}
+		raw, err := json.Marshal(rows)
+		if err != nil {
+			return nil, err
+		}
+		config[source.key] = raw
 	}
-	singboxConfig.Outbounds, err = s.OutboundService.GetAllConfig(database.GetDB())
-	if err != nil {
-		return nil, err
-	}
-	singboxConfig.Services, err = s.ServicesService.GetAllConfig(database.GetDB())
-	if err != nil {
-		return nil, err
-	}
-	singboxConfig.Endpoints, err = s.EndpointService.GetAllConfig(database.GetDB())
-	if err != nil {
-		return nil, err
-	}
-	rawConfig, err := json.MarshalIndent(singboxConfig, "", "  ")
+
+	rawConfig, err := json.MarshalIndent(config, "", "  ")
 	if err != nil {
 		return nil, err
 	}
@@ -153,8 +135,7 @@ func (s *ConfigService) GetConfig(data string) (*[]byte, error) {
 // by the watchdog every few seconds -- until someone found the field: a
 // memory_limit of "512mb512mb", a gc_percent of 80.5.
 //
-// Only the base is judged, shaped the way GetConfig shapes it (keys
-// SingBoxConfig does not list are dropped there too) and with the tables left
+// Only the base is judged, preserving native fields and with the tables left
 // out. Parsing checks each field on its own, so the tables add nothing for the
 // base -- but one stored row the core cannot read would refuse every base save,
 // including the log level an operator raises to find out why the core is down.
@@ -203,15 +184,20 @@ func checkBaseRuleActions(tx *gorm.DB, data json.RawMessage) error {
 	return nil
 }
 
-// baseForCore shapes a base config the way GetConfig does, with the tables
-// left out: keys SingBoxConfig does not list are dropped, and the four lists
-// the tables fill are emptied.
+// baseForCore preserves native configuration fields while excluding
+// objects managed by the panel database.
 func baseForCore(data []byte) ([]byte, error) {
-	var base SingBoxConfig
+	var base map[string]json.RawMessage
 	if err := json.Unmarshal(data, &base); err != nil {
 		return nil, err
 	}
-	base.Inbounds, base.Outbounds, base.Services, base.Endpoints = nil, nil, nil, nil
+	if base == nil {
+		return nil, common.NewError("invalid config: expected JSON object")
+	}
+	delete(base, "inbounds")
+	delete(base, "outbounds")
+	delete(base, "services")
+	delete(base, "endpoints")
 	return json.Marshal(base)
 }
 
@@ -616,8 +602,7 @@ type SaveResult struct {
 	Ids []uint `json:"ids,omitempty"`
 }
 
-func (s *ConfigService) Save(obj string, act string, data json.RawMessage, initUsers string, loginUser string, hostname string) (*SaveResult, error) {
-	var err error
+func (s *ConfigService) Save(obj string, act string, data json.RawMessage, initUsers string, loginUser string, hostname string, fanout ...bool) (result *SaveResult, err error) {
 	var savedIds []uint
 	// Set once the change row is in; the deferred commit is what publishes it.
 	var dt int64
@@ -647,18 +632,45 @@ func (s *ConfigService) Save(obj string, act string, data json.RawMessage, initU
 	startMu.RLock()
 	db := database.GetDB()
 	tx := db.Begin()
+	if tx.Error != nil {
+		startMu.RUnlock()
+		return nil, tx.Error
+	}
+
+	markNodes := len(fanout) > 0 && fanout[0] &&
+		(obj == "clients" || obj == "inbounds")
+
 	defer func() {
 		if err != nil {
 			tx.Rollback()
 			startMu.RUnlock()
 			return
 		}
-		if cerr := tx.Commit().Error; cerr != nil {
-			// Nothing was written, so nothing the write left for the core
-			// applies either.
-			logger.Error("save ", obj, ": commit failed: ", cerr)
-			afterCommit = nil
+
+		// Publish the dirty generation with the committed data.
+		// Reconcile must not claim a new generation before
+		// the corresponding database state becomes visible.
+		if markNodes {
+			reconcileMu.Lock()
 		}
+
+		commitErr := tx.Commit().Error
+
+		if markNodes {
+			if commitErr == nil {
+				dirtyGen++
+			}
+			reconcileMu.Unlock()
+		}
+
+		if commitErr != nil {
+			logger.Error("save ", obj, ": commit failed: ", commitErr)
+			result = nil
+			err = commitErr
+			startMu.RUnlock()
+			return
+		}
+
 		// Still under the read side: the core cannot be restarted between
 		// the commit and this.
 		if afterCommit != nil {
@@ -748,6 +760,17 @@ func (s *ConfigService) Save(obj string, act string, data json.RawMessage, initU
 	}
 	if err != nil {
 		return nil, err
+	}
+
+	// Persist pending reconciliation in the same transaction
+	// as the client or inbound change.
+	if markNodes {
+		err = tx.Model(model.Node{}).
+			Where("enable = ? AND dirty = ?", true, false).
+			Update("dirty", true).Error
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	dt = time.Now().Unix()

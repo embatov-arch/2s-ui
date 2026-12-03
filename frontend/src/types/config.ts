@@ -32,7 +32,7 @@ interface Route {
   find_neighbor?: boolean
   dhcp_lease_files?: string[]
   default_mark?: number
-  default_domain_resolver: string
+  default_domain_resolver?: string
   // Tag of a shared client in http_clients, used by remote rule-sets that
   // name none of their own.
   default_http_client?: string

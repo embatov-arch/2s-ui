@@ -72,7 +72,7 @@
     <Headers v-if="type == inTypes.HTTP" :data="inData.out_json" />
     <AnyTls v-if="type == inTypes.AnyTls" :data="inData.out_json" direction="out_json" />
     <Mieru v-if="type == inTypes.Mieru" :data="inData.out_json" direction="out_json" />
-    <Naive v-if="type == inTypes.Naive" :data="inData.out_json" direction="out_json" />
+    <Naive v-if="type == inTypes.Naive" :data="inData.out_json" :listener-network="inData.network" direction="out_json" />
   </div>
 </template>
 

@@ -280,28 +280,19 @@ func StripNaiveTls(out map[string]interface{}) {
 	}
 }
 
+// One transport policy for structured configs and share links.
 func naiveOut(out *map[string]interface{}, inbound map[string]interface{}) {
-	// FillOutJson merges into the previously stored out_json, and this helper
-	// never removed what it had written before: clearing the QUIC congestion
-	// control field on an existing naive inbound left "quic": true and the old
-	// algorithm in the generated config. Delete both first, as the other *Out
-	// helpers do (upstream #1243).
-	delete(*out, "quic")
-	delete(*out, "quic_congestion_control")
 	StripNaiveTls(*out)
-
-	if quic_congestion_control, ok := inbound["quic_congestion_control"].(string); ok && quic_congestion_control != "" {
+	switch inbound["network"] {
+	case "tcp":
+		(*out)["quic"] = false
+	case "udp":
 		(*out)["quic"] = true
-		switch quic_congestion_control {
-		case "bbr_standard":
-			(*out)["quic_congestion_control"] = "bbr"
-		case "bbr2_variant":
-			(*out)["quic_congestion_control"] = "bbr2"
-		default:
-			(*out)["quic_congestion_control"] = quic_congestion_control
+	default:
+		if _, ok := (*out)["quic"].(bool); !ok {
+			(*out)["quic"] = false
 		}
 	}
-
 }
 
 func shadowsocksOut(out *map[string]interface{}, inbound map[string]interface{}) {

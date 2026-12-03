@@ -1,5 +1,13 @@
 <template>
   <div v-if="ech" class="fade-up">
+    <Btn v-if="generatorOnly"
+      sm variant="subtle"
+      :loading="loading"
+      @click="genOpen = true">
+      ECH · {{ $t('actions.generate') }}
+    </Btn>
+
+    <template v-else>
     <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 12px;">
       <Segmented
         v-model="useEchPath"
@@ -26,6 +34,8 @@
     <Field :label="$t('tls.cert')">
       <textarea class="input mono" rows="4" spellcheck="false" v-model="echConfigText"></textarea>
     </Field>
+
+    </template>
 
     <Modal :open="genOpen" :title="$t('tls.echPublicName')" :width="520" @close="genOpen = false">
       <div style="padding: 18px; font-size: 13px; line-height: 1.7;">
@@ -62,7 +72,7 @@ import Ico from '@/components/ui/Ico.vue'
 import Segmented from '@/components/ui/Segmented.vue'
 import Modal from '@/components/ui/Modal.vue'
 
-const props = defineProps<{ iTls: any; oTls: any }>()
+const props = defineProps<{ iTls: any; oTls: any; generatorOnly?: boolean }>()
 
 const useEchPath = ref<string | number>(props.iTls?.ech?.key ? 1 : 0)
 const loading = ref(false)

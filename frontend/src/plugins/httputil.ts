@@ -1,3 +1,8 @@
+import {
+  createSchemaCache,
+  schemaCacheKey
+} from './schemaCache'
+
 import api from './api'
 import { i18n } from '@/locales'
 import router from '@/router'
@@ -37,6 +42,7 @@ function _handleMsg(msg: any): void {
 }
 
 export const logout = async () => {
+  schemaCache.clear()
   const response = await HttpUtils.get('api/logout')
   if(response.success){
     router.push('/login')
@@ -75,17 +81,39 @@ function isMsg(obj: any): obj is Msg {
   return Object.hasOwn(obj,'success') && Object.hasOwn(obj,'msg') && Object.hasOwn(obj, 'obj')
 }
   
+const schemaCache = createSchemaCache<Msg>(
+  value =>
+    value.success &&
+    value.obj !== null &&
+    typeof value.obj === 'object' &&
+    !Array.isArray(value.obj)
+)
+
 const HttpUtils = {
   async get(url: string, data: object = {}, options: any[] = []): Promise<Msg> {
-    let msg: Msg
-    try {
-        const resp = await api.get(url, { params: data, ...options })
-        msg = _respToMsg(resp)
-    } catch (e: any) {
-        msg = _errToMsg(e)
+    const load = async (): Promise<Msg> => {
+      let msg: Msg
+      try {
+          const resp = await api.get(url, { params: data, ...options })
+          msg = _respToMsg(resp)
+      } catch (e: any) {
+          msg = _errToMsg(e)
+      }
+      _handleMsg(msg)
+      return msg
     }
-    _handleMsg(msg)
-    return msg
+
+    const key = schemaCacheKey(url)
+
+    if (
+      key &&
+      Object.keys(data).length === 0 &&
+      Object.keys(options).length === 0
+    ) {
+      return schemaCache.get(key, load)
+    }
+
+    return load()
   },
   async post(url: string, data: object | null, options: any = undefined): Promise<Msg> {
     let msg: Msg

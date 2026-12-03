@@ -116,6 +116,9 @@ func (a *APIHandler) getHandler(c *gin.Context) {
 		a.ApiService.Logout(c)
 	case "load":
 		a.ApiService.LoadData(c)
+	case "configSchema":
+		data, err := a.ConfigService.ConfigSchema(c.Query("section"))
+		jsonObj(c, data, err)
 	case "outboundSchema":
 		data, err := a.OutboundService.Schema()
 		jsonObj(c, data, err)

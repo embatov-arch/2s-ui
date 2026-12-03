@@ -133,8 +133,8 @@ func TestStripServerTlsFields(t *testing.T) {
 func TestFillOutJsonHysteriaQUICFields(t *testing.T) {
 	newInbound := func(outJson string) *model.Inbound {
 		return &model.Inbound{
-			Type:    "hysteria",
-			Tag:     "hy-in",
+			Type: "hysteria",
+			Tag:  "hy-in",
 			Options: json.RawMessage(`{"listen_port":443,"up_mbps":100,"down_mbps":200,` +
 				`"connection_receive_window":15728640,"disable_path_mtu_discovery":true,` +
 				`"stream_receive_window":67108864}`),
@@ -330,61 +330,26 @@ func TestFillOutJsonToleratesLopsidedTls(t *testing.T) {
 // FillOutJson merges into the stored out_json, so a key it stops writing has to
 // be removed explicitly. naiveOut never did, and clearing the QUIC congestion
 // control field left "quic": true and the old algorithm behind (upstream #1243).
-func TestFillOutJsonNaiveClearsStaleQuicFields(t *testing.T) {
-	newInbound := func(options string) *model.Inbound {
-		return &model.Inbound{
-			Type: "naive", Tag: "naive-in",
-			Options: json.RawMessage(options),
-			// What a previous save with bbr_standard selected left behind.
-			OutJson: json.RawMessage(`{"quic":true,"quic_congestion_control":"bbr"}`),
-		}
+func TestFillOutJsonNaivePreservesClientOptions(t *testing.T) {
+	in := &model.Inbound{
+		Type:    "naive",
+		Tag:     "naive-in",
+		Options: json.RawMessage(`{"listen_port":443,"quic_congestion_control":"bbr"}`),
+		OutJson: json.RawMessage(`{"quic":true,"quic_congestion_control":"cubic"}`),
 	}
 
-	t.Run("the field is cleared", func(t *testing.T) {
-		inbound := newInbound(`{"listen_port":443}`)
-		if err := FillOutJson(inbound, "example.com"); err != nil {
-			t.Fatal(err)
-		}
-		var out map[string]interface{}
-		if err := json.Unmarshal(inbound.OutJson, &out); err != nil {
-			t.Fatal(err)
-		}
-		for _, stale := range []string{"quic", "quic_congestion_control"} {
-			if _, ok := out[stale]; ok {
-				t.Errorf("%q must not survive clearing the field, got %v", stale, out)
-			}
-		}
-	})
+	if err := FillOutJson(in, "example.com"); err != nil {
+		t.Fatal(err)
+	}
 
-	// An empty string is what the form posts for a cleared select, and it used
-	// to satisfy the type assertion and write "quic": true with no algorithm.
-	t.Run("an empty value is not a selection", func(t *testing.T) {
-		inbound := newInbound(`{"listen_port":443,"quic_congestion_control":""}`)
-		if err := FillOutJson(inbound, "example.com"); err != nil {
-			t.Fatal(err)
-		}
-		var out map[string]interface{}
-		if err := json.Unmarshal(inbound.OutJson, &out); err != nil {
-			t.Fatal(err)
-		}
-		if _, ok := out["quic"]; ok {
-			t.Errorf("an empty selection must not turn quic on, got %v", out)
-		}
-	})
+	var out map[string]interface{}
+	if err := json.Unmarshal(in.OutJson, &out); err != nil {
+		t.Fatal(err)
+	}
 
-	t.Run("a real selection still lands", func(t *testing.T) {
-		inbound := newInbound(`{"listen_port":443,"quic_congestion_control":"bbr2_variant"}`)
-		if err := FillOutJson(inbound, "example.com"); err != nil {
-			t.Fatal(err)
-		}
-		var out map[string]interface{}
-		if err := json.Unmarshal(inbound.OutJson, &out); err != nil {
-			t.Fatal(err)
-		}
-		if out["quic"] != true || out["quic_congestion_control"] != "bbr2" {
-			t.Errorf("the selected algorithm must be written, got %v", out)
-		}
-	})
+	if out["quic"] != true || out["quic_congestion_control"] != "cubic" {
+		t.Fatal("Client settings overwritten")
+	}
 }
 
 // server_ports is the operator's own free-text field and out_json reaches the

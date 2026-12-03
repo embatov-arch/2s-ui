@@ -1,24 +1,13 @@
-// Verbatim copy of sing-box protocol/naive/inbound.go, moved into this module
-// so that the client a request names in X-Forwarded-For is decided by the
-// panel rather than by whoever sent the request (#279). It is served by its
-// own http.Server, built inside Start with the inbound itself as the handler,
-// so there is nothing to wrap from outside the way core/transport wraps the
-// V2Ray transports: the copy is the only place the request can be reached
-// before its source is read.
+// Based on sing-box protocol/naive/inbound.go.
 //
-// UPGRADING sing-box: re-copy this file and inbound_conn.go from the new tag
-// and re-apply the change below. Nothing here will fail to compile if you
-// forget, it will just silently keep running the old implementation.
+// Local extensions:
+//   - Ignore untrusted forwarded source addresses.
+//   - Update authentication without restarting listeners.
+//   - Register authenticated connections atomically with
+//     credential verification and revoke removed users.
 //
-// Local change vs sing-box: one line. ServeHTTP takes the client from
-//
-//	source := n.source(request)
-//
-// instead of sHttp.SourceAddress(request), which preferred the first entry of
-// X-Forwarded-For from anyone. Everything that reaches is in forwarded.go,
-// which the copy check skips -- including the hookup of the HTTP/3 server
-// that sing-box's naive/quic package installs on its own package, not on this
-// one. The HTTP/3 path is served by this same ServeHTTP.
+// The implementation of user admission and revocation
+// lives in users.go.
 package naive
 
 import (
@@ -27,6 +16,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"sync"
 
 	"github.com/sagernet/sing-box/adapter"
 	"github.com/sagernet/sing-box/adapter/inbound"
@@ -36,7 +26,6 @@ import (
 	C "github.com/sagernet/sing-box/constant"
 	"github.com/sagernet/sing-box/log"
 	"github.com/sagernet/sing-box/option"
-	"github.com/sagernet/sing-box/transport/v2rayhttp"
 	"github.com/sagernet/sing/common"
 	"github.com/sagernet/sing/common/auth"
 	"github.com/sagernet/sing/common/buf"
@@ -71,6 +60,8 @@ type Inbound struct {
 	network          []string
 	networkIsDefault bool
 	authenticator    *auth.Authenticator
+	authAccess       sync.RWMutex
+	activeUsers      map[*userConnection]struct{}
 	tlsConfig        tls.ServerConfig
 	httpServer       *http.Server
 }
@@ -178,7 +169,7 @@ func (n *Inbound) ServeHTTP(writer http.ResponseWriter, request *http.Request) {
 	}
 	userName, password, authOk := sHttp.ParseBasicAuth(request.Header.Get("Proxy-Authorization"))
 	if authOk {
-		authOk = n.authenticator.Verify(userName, password)
+		authOk = n.verifyUser(userName, password)
 	}
 	if !authOk {
 		rejectHTTP(writer, http.StatusProxyAuthRequired)
@@ -216,18 +207,18 @@ func (n *Inbound) ServeHTTP(writer http.ResponseWriter, request *http.Request) {
 			}
 			conn = bufio.NewCachedConn(conn, cache)
 		}
-		n.newConnection(ctx, false, &naiveConn{Conn: conn}, userName, source, destination)
+		n.newConnection(ctx, false, &naiveConn{Conn: conn}, userName, password, source, destination)
 	} else {
 		n.newConnection(ctx, true, &naiveH2Conn{
 			reader:        request.Body,
 			writer:        writer,
 			flusher:       writer.(http.Flusher),
 			remoteAddress: source,
-		}, userName, source, destination)
+		}, userName, password, source, destination)
 	}
 }
 
-func (n *Inbound) newConnection(ctx context.Context, waitForClose bool, conn net.Conn, userName string, source M.Socksaddr, destination M.Socksaddr) {
+func (n *Inbound) newConnection(ctx context.Context, waitForClose bool, conn net.Conn, userName, password string, source M.Socksaddr, destination M.Socksaddr) {
 	if userName != "" {
 		n.logger.InfoContext(ctx, "[", userName, "] inbound connection from ", source)
 		n.logger.InfoContext(ctx, "[", userName, "] inbound connection to ", destination)
@@ -245,17 +236,7 @@ func (n *Inbound) newConnection(ctx context.Context, waitForClose bool, conn net
 	metadata.Destination = destination
 	metadata.OriginDestination = M.SocksaddrFromNet(conn.LocalAddr()).Unwrap()
 	metadata.User = userName
-	if !waitForClose {
-		n.router.RouteConnectionEx(ctx, conn, metadata, nil)
-	} else {
-		done := make(chan struct{})
-		wrapper := v2rayhttp.NewHTTP2Wrapper(conn)
-		n.router.RouteConnectionEx(ctx, wrapper, metadata, N.OnceClose(func(it error) {
-			close(done)
-		}))
-		<-done
-		wrapper.CloseWrapper()
-	}
+	n.routeUserConnection(ctx, waitForClose, conn, userName, password, metadata)
 }
 
 func (n *Inbound) badRequest(ctx context.Context, request *http.Request, err error) {

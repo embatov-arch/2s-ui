@@ -109,7 +109,7 @@
               <tr
                 v-for="(rs, i) in parsed.rule_set"
                 :key="i"
-                :style="importMode === 'merge' && existingRulesetTags.includes(rs.tag) ? { opacity: 0.4 } : undefined"
+                :style="importMode === 'merge' && ruleSetTags(rs).some(tag => existingRulesetTags.includes(tag)) ? { opacity: 0.4 } : undefined"
               >
                 <td class="mono" style="padding: 8px 16px;">{{ rs.tag }}</td>
                 <td style="padding: 8px 16px;">{{ rs.format }}</td>
@@ -263,10 +263,14 @@ const importMode = ref<'merge' | 'replace'>('merge')
 const applyFinal = ref(false)
 
 const hasConflicts = computed(() => props.existingRulesCount > 0 || props.existingRulesetsCount > 0)
+function ruleSetTags(rs: any): string[] {
+  return Array.isArray(rs?.tag) ? rs.tag : [rs?.tag]
+}
+
 const skippedRulesets = computed(() => {
   if (!parsed.value?.rule_set) return 0
   const existing = new Set(props.existingRulesetTags)
-  return parsed.value.rule_set.filter((rs: any) => existing.has(rs.tag)).length
+  return parsed.value.rule_set.filter((rs: any) => ruleSetTags(rs).some(tag => existing.has(tag))).length
 })
 
 function tabChanged() {

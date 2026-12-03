@@ -1,20 +1,17 @@
 <template>
-  <RuleDrawer
+  <NativeRuleDrawer
+    section="route_rule"
     :open="ruleDrawer.open"
     :index="ruleDrawer.index"
     :data="ruleDrawer.data"
-    :clients="clients"
-    :in-tags="inboundTags"
-    :out-tags="outboundTags"
-    :rs-tags="rulesetTags"
     @close="ruleDrawer.open = false"
     @save="saveRuleDrawer"
   />
-  <RulesetDrawer
+  <NativeRuleDrawer
+    section="rule_set"
     :open="rulesetDrawer.open"
     :index="rulesetDrawer.index"
     :data="rulesetDrawer.data"
-    :out-tags="outboundTags"
     @close="rulesetDrawer.open = false"
     @save="saveRulesetDrawer"
   />
@@ -70,31 +67,24 @@
     </div>
 
     <template v-if="ready">
-      <!-- ===================== routing base config ===================== -->
+
       <div>
         <SectionLabel>{{ $t('ui.routing') }}</SectionLabel>
-        <div class="card" style="padding: 18px; margin-top: 10px;">
-          <div class="field-grid">
-            <Field :label="$t('basic.routing.defaultOut')" :mb="0">
-              <Select v-model="routeFinal">
-                <option value="">{{ $t('ui.none') }}</option>
-                <option v-for="tag in outboundTags" :key="tag" :value="tag">{{ tag }}</option>
-              </Select>
-            </Field>
-            <Field :label="$t('basic.routing.defaultIf')" :mb="0">
-              <input class="input mono" v-model="defaultInterface" placeholder="eth0" />
-            </Field>
-            <Field :label="$t('basic.routing.defaultRm')" :mb="0">
-              <input class="input mono" type="number" min="0" v-model.number="routeMark" />
-            </Field>
-            <Field :label="$t('basic.routing.dhcpLeaseFiles') + ' ' + $t('commaSeparated')" :mb="0">
-              <input class="input mono" v-model="dhcpLeaseFiles" placeholder="/var/lib/misc/dnsmasq.leases" />
-            </Field>
-            <div style="display: flex; align-items: flex-end; padding-bottom: 6px; gap: 24px; flex-wrap: wrap;">
-              <SwitchLabel v-model="autoDetect" :label="$t('basic.routing.autoBind')" />
-              <SwitchLabel v-model="findNeighbor" :label="$t('basic.routing.findNeighbor')" />
-            </div>
-          </div>
+        <div class="card" style="padding:18px;margin-top:10px">
+          <SchemaField
+            v-if="nativeSchema"
+            :root="nativeSchema"
+            :node="nativeSchema"
+            v-model="route"
+            :hidden="['rules', 'rule_set']"
+            :primary="nativePrimary"
+            :references="nativeReferences"
+          />
+          <p v-else>
+            {{ $t(nativeLoading
+              ? 'outSchema.loading'
+              : 'outSchema.unavailable') }}
+          </p>
         </div>
       </div>
 
@@ -104,8 +94,8 @@
         <div class="entity-grid" style="margin-top: 10px;">
           <EntityCard
             v-for="(item, index) in rulesets"
-            :key="item.tag"
-            :title="item.tag"
+            :key="index"
+            :title="Array.isArray(item.tag) ? item.tag.join(', ') : item.tag"
             :type="$t('ruleset.' + item.type)"
             :color="item.type === 'remote' ? 'var(--violet)' : 'var(--cyan)'"
             icon="rules"
@@ -139,7 +129,7 @@
             <RuleCard
               style="flex: 1;"
               :n="index + 1"
-              :logical="item.type != undefined"
+              :logical="item.type === 'logical'"
               :mode="item.mode"
               :action="item.action"
               :target-key="$t('objects.outbound')"
@@ -166,11 +156,14 @@
 </template>
 
 <script lang="ts" setup>
-import Select from '@/components/ui/Select.vue'
+
+import SchemaField from '@/layouts/drawers/outbound/SchemaField.vue'
+import { type Schema, resolve } from '@/layouts/drawers/outbound/schema'
+import HttpUtils from '@/plugins/httputil'
+
 import { computed, onBeforeMount, ref, watch } from 'vue'
 import Data from '@/store/modules/data'
-import RuleDrawer from '@/layouts/drawers/route/RuleDrawer.vue'
-import RulesetDrawer from '@/layouts/drawers/route/RulesetDrawer.vue'
+import NativeRuleDrawer from '@/layouts/drawers/outbound/NativeRuleDrawer.vue'
 import RuleImportModal from '@/layouts/drawers/route/RuleImportModal.vue'
 import { Config } from '@/types/config'
 import { actionKeys, ruleset } from '@/types/rules'
@@ -182,8 +175,6 @@ import Btn from '@/components/ui/Btn.vue'
 import Ico from '@/components/ui/Ico.vue'
 import Pop from '@/components/ui/Pop.vue'
 import DeleteConfirm from '@/components/ui/DeleteConfirm.vue'
-import Field from '@/components/ui/Field.vue'
-import SwitchLabel from '@/components/ui/SwitchLabel.vue'
 import SectionLabel from '@/components/ui/SectionLabel.vue'
 import EntityCard from '@/components/ui/EntityCard.vue'
 import RuleCard from '@/components/ui/RuleCard.vue'
@@ -200,6 +191,7 @@ const appConfig = computed((): Config => {
 })
 
 const init = () => {
+  if (!appConfig.value.route) appConfig.value.route = { rules: [], rule_set: [] }
   oldConfig.value = JSON.parse(JSON.stringify(Data().config))
   ready.value = true
   failed.value = false
@@ -234,8 +226,14 @@ const saveConfig = async () => {
   loading.value = false
 }
 
-const clients = computed((): string[] => Data().clients.map((c: any) => c.name))
-const route = computed((): any => appConfig.value.route ?? {})
+
+const route = computed({
+  get: (): any => appConfig.value.route ?? {},
+  set: (value: any) => {
+    appConfig.value.route = value
+  }
+})
+
 
 const rules = computed((): any[] => {
   const data = route.value
@@ -251,7 +249,7 @@ const rulesets = computed((): any[] => {
   return data.rule_set
 })
 
-const rulesetTags = computed((): string[] => rulesets.value.map((rs: any) => rs.tag))
+const rulesetTags = computed((): string[] => rulesets.value.flatMap((rs: any) => Array.isArray(rs.tag) ? rs.tag : [rs.tag]))
 
 const outboundTags = computed((): string[] => Data().outboundTags)
 
@@ -272,65 +270,6 @@ const downloadRow = (item: any): { v: string; mono: boolean } => {
   return { v: t('ui.none'), mono: false }
 }
 
-const inboundTags = computed((): string[] => Data().inboundTags)
-
-/* ---------------- routing base fields ---------------- */
-const routeFinal = computed({
-  get: () => route.value.final ?? '',
-  set: (v: string) => {
-    if (v.length > 0) route.value.final = v
-    else delete route.value.final
-  },
-})
-
-// Neither is needed to make source_mac_address or source_hostname work --
-// sing-box turns neighbour resolution on for those by itself. find_neighbor is
-// for having the names in the log without such a rule, and dhcp_lease_files is
-// for a DHCP server whose leases are not where sing-box looks, which is the one
-// way hostname matching silently matches nothing on Linux.
-const findNeighbor = computed({
-  get: (): boolean => route.value.find_neighbor === true,
-  set: (v: boolean) => {
-    if (v) route.value.find_neighbor = true
-    else delete route.value.find_neighbor
-  },
-})
-
-const dhcpLeaseFiles = computed({
-  // Listable in sing-box, so a single path is legal as a bare string -- and the
-  // config need not have been written by this panel. Calling join on it throws
-  // during render, which blanks the whole page rather than one field.
-  get: (): string => {
-    const v = route.value.dhcp_lease_files
-    return Array.isArray(v) ? v.join(',') : v ?? ''
-  },
-  set: (v: string) => {
-    const parts = v.split(',').map((s: string) => s.trim()).filter((s: string) => s.length > 0)
-    if (parts.length > 0) route.value.dhcp_lease_files = parts
-    else delete route.value.dhcp_lease_files
-  },
-})
-
-const defaultInterface = computed({
-  get: () => route.value.default_interface ?? '',
-  set: (v: string) => {
-    if (v.length > 0) route.value.default_interface = v
-    else delete route.value.default_interface
-  },
-})
-
-const routeMark = computed({
-  get() { return route.value.default_mark ?? 0 },
-  set(v: number) {
-    if (v > 0) route.value.default_mark = v
-    else delete route.value.default_mark
-  },
-})
-
-const autoDetect = computed({
-  get: () => route.value.auto_detect_interface ?? false,
-  set: (v: boolean) => { route.value.auto_detect_interface = v },
-})
 
 /* ---------------- rule / ruleset drawers ---------------- */
 const matcherCount = (item: any): number =>
@@ -389,7 +328,11 @@ const saveImportRules = (block: any, mode: 'merge' | 'replace', applyFinal: bool
     if (block.rules) rules.value.push(...block.rules)
     if (block.rule_set) {
       for (const rs of block.rule_set) {
-        if (!existingTags.has(rs.tag)) rulesets.value.push(rs)
+        const tags = Array.isArray(rs.tag) ? rs.tag : [rs.tag]
+        if (!tags.some((tag: string) => existingTags.has(tag))) {
+          rulesets.value.push(rs)
+          tags.forEach((tag: string) => existingTags.add(tag))
+        }
       }
     }
   }
@@ -401,4 +344,56 @@ const saveImportRulesets = (items: any[]) => {
   rulesets.value.push(...items)
   importModal.value.open = false
 }
+
+const nativeSchema = ref<Schema>()
+const nativeLoading = ref(false)
+
+const nativePrimary = computed(() => nativeSchema.value
+  ? Object.keys(resolve(
+      nativeSchema.value,
+      nativeSchema.value
+    ).properties ?? {})
+  : [])
+
+function nativeTags(items: any): string[] {
+  return Array.isArray(items)
+    ? items.flatMap(item =>
+        Array.isArray(item?.tag)
+          ? item.tag : [item?.tag]
+      ).filter(
+        (tag): tag is string =>
+          typeof tag === 'string' && tag !== ''
+      )
+    : []
+}
+
+const nativeReferences = computed(() => ({
+  outbound: Data().outboundTags ?? [],
+  inbound: Data().inboundTags ?? [],
+  dns_server: nativeTags(Data().config?.dns?.servers),
+  endpoint: nativeTags(Data().endpoints),
+  service: nativeTags(Data().services),
+  rule_set: nativeTags(Data().config?.route?.rule_set),
+  http_client: nativeTags(Data().config?.http_clients),
+  network_namespace:
+    nativeTags(Data().config?.network_namespaces),
+  auth_user: Data().clients.map((client: any) => client.name)
+}))
+
+watch(ready, async value => {
+  if (!value || nativeSchema.value || nativeLoading.value) return
+
+  nativeLoading.value = true
+
+  try {
+    const result = await HttpUtils.get(
+      'api/configSchema?section=route'
+    )
+    if (result.success && result.obj)
+      nativeSchema.value = result.obj
+  } finally {
+    nativeLoading.value = false
+  }
+}, { immediate: true })
+
 </script>

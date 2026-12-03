@@ -44,6 +44,13 @@ func PrepareInboundOutbound(configs map[string]interface{}, inData *model.Inboun
 	}
 	protocol, _ := outbound["type"].(string)
 
+	if protocol == "naive" && inData.NodeId == nil {
+		var options map[string]interface{}
+		if json.Unmarshal(inData.Options, &options) == nil && options != nil {
+			naiveOut(&outbound, options)
+		}
+	}
+
 	// Shadowsocks
 	if protocol == "shadowsocks" {
 		var userPass []string

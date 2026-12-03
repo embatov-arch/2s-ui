@@ -65,8 +65,7 @@ LOCAL_DIRS="mieru"
 #
 #    Everything that line reaches lives in users.go, which is exempt below. The
 #    hook is a wrapper rather than a field plus a block in each handler exactly
-#    so that these counts stay this small -- see core/usersession. naive, the
-#    eighth copy, is not among them: it is copied for change 6 alone. anytls costs
+#    so that these counts stay this small -- see core/usersession. naive uses its own per-CONNECT admission registry. anytls costs
 #    3 instead of 1: its session is held in NewConnection, which the router
 #    never sees, so that one call is redirected through users.go as well.
 #
@@ -113,7 +112,7 @@ expect_diff() {
     anytls/inbound.go) echo 7 ;;
     hysteria/inbound.go) echo 31 ;;
     hysteria2/inbound.go) echo 31 ;;
-    naive/inbound.go) echo 2 ;;
+    naive/inbound.go) echo 26 ;;
     trojan/inbound.go) echo 35 ;;
     tuic/inbound.go) echo 29 ;;
     vless/inbound.go) echo 39 ;;

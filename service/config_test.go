@@ -20,7 +20,7 @@ func TestSingBoxConfigKeepsCertificateProviders(t *testing.T) {
 		"route": {"rules": []}
 	}`
 
-	var config SingBoxConfig
+	var config map[string]json.RawMessage
 	if err := json.Unmarshal([]byte(base), &config); err != nil {
 		t.Fatal(err)
 	}
@@ -49,7 +49,7 @@ func TestSingBoxConfigKeepsCertificateProviders(t *testing.T) {
 // A config with no providers must not grow an empty key, which sing-box would
 // read as an explicit empty list.
 func TestSingBoxConfigOmitsEmptyCertificateProviders(t *testing.T) {
-	var config SingBoxConfig
+	var config map[string]json.RawMessage
 	if err := json.Unmarshal([]byte(`{"log": {"level": "info"}}`), &config); err != nil {
 		t.Fatal(err)
 	}
@@ -119,5 +119,42 @@ func TestCheckRuleSetDownloadsAccepts(t *testing.T) {
 				t.Errorf("expected the config to pass, got %v", err)
 			}
 		})
+	}
+}
+
+func TestBaseForCorePreservesNativeFields(t *testing.T) {
+	raw := []byte(`{
+		"log": {"level":"info"},
+		"dns": {"servers":[]},
+		"route": {"rules":[]},
+		"network_namespaces": [],
+		"future_core_option": {"enabled":true},
+		"inbounds": [],
+		"outbounds": [],
+		"services": [],
+		"endpoints": []
+	}`)
+	result, err := baseForCore(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var decoded map[string]json.RawMessage
+	if err := json.Unmarshal(result, &decoded); err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{
+		"log", "dns", "route",
+		"network_namespaces", "future_core_option",
+	} {
+		if _, ok := decoded[key]; !ok {
+			t.Fatalf("configuration field lost: %s", key)
+		}
+	}
+	for _, key := range []string{
+		"inbounds", "outbounds", "services", "endpoints",
+	} {
+		if _, ok := decoded[key]; ok {
+			t.Fatalf("database-managed field retained: %s", key)
+		}
 	}
 }

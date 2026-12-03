@@ -3,19 +3,64 @@ export type Schema = {
   $ref?: string; $defs?: Record<string, Schema>; type?: string; const?: any; enum?: any[]
   properties?: Record<string, Schema>; required?: string[]; items?: Schema
   additionalProperties?: boolean | Schema; oneOf?: Schema[]; anyOf?: Schema[]
+  allOf?: Schema[]; unevaluatedProperties?: boolean;
   minimum?: number; maximum?: number; pattern?: string; examples?: any[]
   'x-tag-reference'?: string; deprecated?: boolean
 }
 export const objectValue = (v: any): v is Record<string, any> => v !== null && typeof v === 'object' && !Array.isArray(v)
 export const own = (o: object, k: string) => Object.hasOwn(o, k)
+// Render the composed object schemas emitted by sing-box.
+// The embedded core remains responsible for final validation.
+function mergeSchema(a: Schema, b: Schema): Schema {
+  const properties = { ...a.properties, ...b.properties }
+  for (const k of Object.keys(a.properties ?? {})) {
+    if (b.properties && own(b.properties, k)) {
+      properties[k] = { allOf: [a.properties![k]!, b.properties[k]!] }
+    }
+  }
+  return {
+    ...a,
+    ...b,
+    ...(Object.keys(properties).length ? { properties } : {}),
+    required: [...new Set([...(a.required ?? []), ...(b.required ?? [])])],
+    ...(a.additionalProperties === false || b.additionalProperties === false
+      ? { additionalProperties: false } : {}),
+  }
+}
+
 export function resolve(root: Schema, node: Schema, seen = new Set<string>()): Schema {
   const ref = node.$ref
-  if (!ref?.startsWith('#/$defs/') || seen.has(ref)) return node
-  const target = root.$defs?.[ref.slice(8).replace(/~1/g, '/').replace(/~0/g, '~')]
-  if (!target) return node
-  seen.add(ref)
-  return resolve(root, target, seen)
+  if (ref?.startsWith('#/$defs/')) {
+    if (seen.has(ref)) return node
+    const target = root.$defs?.[ref.slice(8).replace(/~1/g, '/').replace(/~0/g, '~')]
+    if (!target) return node
+    return resolve(root, target, new Set([...seen, ref]))
+  }
+
+  if (!node.allOf?.length) return node
+
+  const { allOf, ...base } = node
+  let variants: Schema[] = [base]
+
+  for (const part of allOf) {
+    const resolved = resolve(root, part, new Set(seen))
+    const choices = resolved.oneOf ?? resolved.anyOf ?? [resolved]
+    variants = variants.flatMap(a =>
+      choices.map(b => mergeSchema(a, resolve(root, b, new Set(seen))))
+    )
+  }
+
+  if (node.unevaluatedProperties === false) {
+    variants = variants.map(v => ({
+      ...v, additionalProperties: false
+    }))
+  }
+
+  return variants.length === 1
+    ? variants[0]!
+    : { oneOf: variants }
 }
+
 export function alternatives(root: Schema, node: Schema): Schema[] {
   const n = resolve(root, node)
   return n.oneOf ?? n.anyOf ?? []
@@ -42,7 +87,8 @@ export function matches(root: Schema, node: Schema, v: any): boolean {
   if (own(n, 'const') && v !== n.const) return false
   if (n.enum && !n.enum.includes(v)) return false
   switch (n.type) {
-    case 'object': return objectValue(v) && Object.entries(n.properties ?? {}).every(([k, p]) => !own(p, 'const') || v[k] === p.const) && Object.entries(v).every(([k, x]) => {
+    case 'object': return objectValue(v) && Object.entries(n.properties ?? {}).every(([k, p]) => !own(p, 'const') || v[k] === p.const ||
+      (!own(v, k) && !(n.required ?? []).includes(k))) && Object.entries(v).every(([k, x]) => {
       const p = own(n.properties ?? {}, k) ? n.properties![k] : undefined
       return p ? matches(root, p, x) : typeof n.additionalProperties === 'object' ? matches(root, n.additionalProperties, x) : n.additionalProperties !== false
     })
@@ -108,6 +154,16 @@ export function switchVariant(root: Schema, node: Schema, value: any): any {
 }
 export function variantLabel(root: Schema, node: Schema): string {
   const n = resolve(root, node)
+  const action = n.properties?.action
+  const type = n.properties?.type
+
+  if (action && own(action, 'const')) {
+    return `${type?.const === 'logical' ? 'logical' : 'simple'} / ${action.const}`
+  }
+
+  if (type?.enum?.includes('inline')) return 'inline'
+  if (type?.enum?.includes('default')) return 'simple'
+
   const constants = Object.entries(n.properties ?? {}).filter(([k, p]) => own(p, 'const') && k !== 'type')
   if (constants.length) return constants.map(([k, p]) => `${k}: ${p.const}`).join(', ')
   if (n.properties?.type && own(n.properties.type, 'const')) return String(n.properties.type.const)
@@ -118,7 +174,7 @@ export function variantLabel(root: Schema, node: Schema): string {
 // UI checks for visibly malformed values; the embedded core still validates
 // the actual configuration and dependencies. Unknown stored fields are kept.
 export function issue(root: Schema, node: Schema, value: any, path = ''): string | undefined {
-  const n = resolve(root, node), label = path || 'Outbound'
+  const n = resolve(root, node), label = path || 'Configuration'
   if (value === undefined) return undefined
   const options = alternatives(root, n)
   if (options.length) {

@@ -178,7 +178,28 @@ function changeVariant(i:number) {
   const p = options.value[i]
   if (!p || (i === selected.value && matches(props.root,p,props.modelValue))) return
   chosen.value = i
-  update(switchVariant(props.root,p,props.modelValue))
+  const next = switchVariant(props.root,p,props.modelValue)
+
+  if (objectValue(next) && objectValue(props.modelValue)) {
+    for (const key of ['id', 'tls_id', 'ext']) {
+      if (
+        props.hidden?.includes(key) &&
+        own(props.modelValue, key)
+      ) {
+        next[key] = props.modelValue[key]
+      }
+    }
+
+    // Keep an inline TLS block while a panel template hides it.
+    if (
+      props.hidden?.includes('tls') &&
+      own(props.modelValue, 'tls')
+    ) {
+      next.tls = props.modelValue.tls
+    }
+  }
+
+  update(next)
 }
 const nativeLabels: Record<string,string> = {
   type:'type', disable_sni:'tls.disableSni', min_version:'tls.minVer',

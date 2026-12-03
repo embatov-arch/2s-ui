@@ -5,6 +5,7 @@ import (
 	suiHysteria "github.com/shenaba/2s-ui/core/protocol/hysteria"
 	suiHysteria2 "github.com/shenaba/2s-ui/core/protocol/hysteria2"
 	suiMieru "github.com/shenaba/2s-ui/core/protocol/mieru"
+	suiNaive "github.com/shenaba/2s-ui/core/protocol/naive"
 	suiTrojan "github.com/shenaba/2s-ui/core/protocol/trojan"
 	suiTuic "github.com/shenaba/2s-ui/core/protocol/tuic"
 	suiVless "github.com/shenaba/2s-ui/core/protocol/vless"
@@ -51,6 +52,11 @@ func (c *Core) UpdateInboundUsers(config []byte) (bool, error) {
 		}
 	case *option.Hysteria2InboundOptions:
 		if in, ok := inb.(*suiHysteria2.Inbound); ok {
+			return true, in.UpdateUsers(options.Users)
+		}
+
+	case *option.NaiveInboundOptions:
+		if in, ok := inb.(*suiNaive.Inbound); ok {
 			return true, in.UpdateUsers(options.Users)
 		}
 	case *option.AnyTLSInboundOptions:

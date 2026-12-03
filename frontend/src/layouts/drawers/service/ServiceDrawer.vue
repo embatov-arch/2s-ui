@@ -11,28 +11,41 @@
     @close="$emit('close')"
     @save="saveChanges"
   >
-    <div class="grid2">
-      <Field :label="$t('type')">
-        <Select v-model="srvType">
-          <option v-for="(value, key) in srvTypes" :key="value" :value="value">{{ key }}</option>
-        </Select>
-      </Field>
-      <Field :label="$t('objects.tag')">
-        <input class="input mono" v-model="srv.tag" />
-      </Field>
-    </div>
+    <p v-if="!nativeSchema">
+      {{ $t(loading ? 'outSchema.loading' : 'outSchema.unavailable') }}
+    </p>
 
-    <!-- oom-killer watches the process rather than listening on a socket. -->
-    <Listen v-if="!NoListen.includes(srv.type)" :data="srv" :inTags="inTags" />
-    <Derp v-if="srv.type == srvTypes.DERP" :data="srv" :tsTags="tsTags" :inTags="inTags" />
-    <SSMapi v-if="srv.type == srvTypes.SSMAPI" :data="srv" :ssTags="ssTags" />
-    <Ocm v-if="srv.type == srvTypes.OCM" :data="srv" />
-    <Ccm v-if="srv.type == srvTypes.CCM" :data="srv" />
-    <Api v-if="srv.type == srvTypes.API" :data="srv" />
-    <OomKiller v-if="srv.type == srvTypes.OOMKiller" :data="srv" />
-    <HysteriaRealm v-if="srv.type == srvTypes.HysteriaRealm" :data="srv" />
-    <InTLS v-if="HasTls.includes(srv.type)" :inbound="srv" :tlsConfigs="tlsConfigs" />
-    <MHint v-if="srv.type == srvTypes.Resolved">{{ $t('ui.noFields') }}</MHint>
+    <template v-else>
+      <div class="grid2">
+        <Field :label="$t('type')">
+          <Select v-model="srvType">
+            <option v-for="type in serviceTypes" :key="type" :value="type">
+              {{ type }}
+            </option>
+          </Select>
+        </Field>
+        <Field :label="$t('objects.tag')">
+          <input class="input mono" v-model="srv.tag" />
+        </Field>
+      </div>
+
+      <InTLS
+        v-if="nativeHasTLS"
+        :inbound="srv"
+        :tls-configs="tlsConfigs"
+      />
+
+      <SchemaField
+        v-if="activeSchema"
+        :root="nativeSchema"
+        :node="activeSchema"
+        v-model="srv"
+        :hidden="nativeHidden"
+        :primary="nativePrimary"
+        :references="nativeReferences"
+      />
+      <p v-else>{{ $t('outSchema.unsupported') }}</p>
+    </template>
   </MDrawer>
 </template>
 
@@ -41,18 +54,15 @@ import Select from '@/components/ui/Select.vue'
 import { computed, ref, watch } from 'vue'
 import Data from '@/store/modules/data'
 import RandomUtil from '@/plugins/randomUtil'
-import { SrvTypes, Srv, createSrv } from '@/types/services'
+import HttpUtils from '@/plugins/httputil'
+
+import SchemaField from '../outbound/SchemaField.vue'
+import {
+  type Schema, catalog, initial, resolve
+} from '../outbound/schema'
+
 import MDrawer from '@/components/ui/MDrawer.vue'
 import Field from '@/components/ui/Field.vue'
-import MHint from '@/components/ui/MHint.vue'
-import Listen from '@/components/forms/out/Listen.vue'
-import Derp from '@/components/forms/out/services/Derp.vue'
-import Ocm from '@/components/forms/out/services/Ocm.vue'
-import Ccm from '@/components/forms/out/services/Ccm.vue'
-import SSMapi from '@/components/forms/out/services/SSMAPI.vue'
-import Api from '@/components/forms/out/services/Api.vue'
-import OomKiller from '@/components/forms/out/services/OomKiller.vue'
-import HysteriaRealm from '@/components/forms/out/services/HysteriaRealm.vue'
 import InTLS from '@/components/forms/in/InTLS.vue'
 
 const props = defineProps<{
@@ -66,67 +76,122 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ close: [] }>()
 
-const srvTypes = SrvTypes
-const HasTls = [SrvTypes.DERP, SrvTypes.SSMAPI, SrvTypes.OCM, SrvTypes.CCM, SrvTypes.API, SrvTypes.HysteriaRealm]
-const NoListen = [SrvTypes.OOMKiller]
 
-const srv = ref<Srv>(createSrv('derp', { tag: '' }))
+const srv = ref<Record<string, any>>({
+  type: 'derp',
+  tag: '',
+  tls_id: 0
+})
+
 const loading = ref(false)
-
 const isNew = computed(() => props.id === 0)
 
-const updateData = (id: number) => {
-  if (id > 0) {
-    const newData = JSON.parse(props.data)
-    srv.value = createSrv(newData.type, newData)
-  } else {
-    const port = RandomUtil.randomIntRange(10000, 60000)
-    srv.value = createSrv('derp', {
-      tag: 'derp-' + RandomUtil.randomSeq(3),
-      listen: '::',
-      listen_port: port,
-    })
+const nativeSchema = ref<Schema>()
+
+const nativeTypes = computed<Record<string, Schema[]>>(() =>
+  nativeSchema.value ? catalog(nativeSchema.value) : {}
+)
+
+const activeSchema = computed<Schema | undefined>(() => {
+  const options = nativeTypes.value[srv.value.type]
+  if (!options?.length) return undefined
+  return options.length === 1 ? options[0] : { oneOf: options }
+})
+
+const nativeHasTLS = computed(() => {
+  if (!nativeSchema.value) return false
+  return (nativeTypes.value[srv.value.type] ?? []).some(
+    node => !!resolve(nativeSchema.value!, node).properties?.tls
+  )
+})
+
+function nativeTags(items: any): string[] {
+  return Array.isArray(items)
+    ? items.flatMap(item =>
+        Array.isArray(item?.tag) ? item.tag : [item?.tag]
+      ).filter(
+        (tag): tag is string =>
+          typeof tag === 'string' && tag !== ''
+      )
+    : []
+}
+
+const nativeReferences = computed(() => ({
+  inbound: Data().inboundTags ?? [],
+  outbound: Data().outboundTags ?? [],
+  endpoint: nativeTags(Data().endpoints),
+  service: nativeTags(Data().services),
+  dns_server: nativeTags(Data().config?.dns?.servers),
+  http_client: nativeTags(Data().config?.http_clients),
+  certificate_provider:
+    nativeTags(Data().config?.certificate_providers),
+  network_namespace:
+    nativeTags(Data().config?.network_namespaces)
+}))
+
+const nativeHidden = computed(() => [
+  'id', 'type', 'tag', 'tls_id', 'ext',
+  ...(srv.value.tls_id > 0 ? ['tls'] : [])
+])
+
+const nativePrimary = [
+  'listen', 'listen_port', 'server', 'server_port',
+  'username', 'password', 'users', 'address',
+  'network', 'mode', 'tls', 'detour'
+]
+
+const serviceTypes = computed(() =>
+  [...new Set([
+    ...Object.keys(nativeTypes.value),
+    srv.value.type
+  ])].filter(Boolean).sort()
+)
+
+function newService(type: string) {
+  const options = nativeTypes.value[type]
+  if (!nativeSchema.value || !options?.length) return
+
+  const node = options[0]!
+  const fields = resolve(nativeSchema.value, node).properties ?? {}
+
+  const data = initial(nativeSchema.value, node)
+
+  // API listeners default to loopback.
+  if ('listen' in fields)
+    data.listen = type === 'api' ? '127.0.0.1' : '::'
+
+  if ('listen_port' in fields)
+    data.listen_port = RandomUtil.randomIntRange(10000, 60000)
+
+  srv.value = {
+    ...data,
+    type,
+    tag: props.id ? srv.value.tag : type + '-' + RandomUtil.randomSeq(3),
+    tls_id: 0
   }
 }
 
-// Tag change only in add service; keep previous listen basics (legacy changeType)
 const srvType = computed({
   get: () => srv.value.type,
-  set: (v: string) => {
-    const tag = props.id > 0 ? srv.value.tag : v + '-' + RandomUtil.randomSeq(3)
-    // Same list the Listen section is gated on: oom-killer watches the process
-    // rather than binding a socket, and sing-box rejects listen options on it.
-    const prevConfig = NoListen.includes(v)
-      ? { id: srv.value.id, tag: tag }
-      : { id: srv.value.id, tag: tag, listen: srv.value.listen, listen_port: srv.value.listen_port }
-    srv.value = createSrv(v, prevConfig)
-  },
+  set: (type: string) => {
+    if (type !== srv.value.type) newService(type)
+  }
 })
 
 const saveChanges = async () => {
-  if (!props.visible) return
+  if (!props.visible || loading.value || !activeSchema.value) return
 
   // check duplicate tag
-  const isDuplicatedTag = Data().checkTag('service', srv.value.id, srv.value.tag)
+  const isDuplicatedTag = Data().checkTag('service', props.id, srv.value.tag)
   if (isDuplicatedTag) return
 
-  // An existing row edited into oom-killer still carries whatever the previous
-  // type stored, and updateData loads it back the same way, so the type switch
-  // alone cannot guarantee these are gone.
-  if (NoListen.includes(srv.value.type)) {
-    delete (<any>srv.value).listen
-    delete (<any>srv.value).listen_port
-    delete (<any>srv.value).tls_id
+
+  const payload: Record<string, any> = {
+    ...srv.value,
+    id: props.id
   }
 
-  // A realm user with a blank name or token stops the core from starting, so an
-  // unfinished row is dropped on the way out rather than saved. The filter runs
-  // on a copy: dropping a half-typed row from srv itself would lose the name
-  // the operator had entered if the save then failed.
-  let payload: any = srv.value
-  if (srv.value.type === SrvTypes.HysteriaRealm && Array.isArray((<any>srv.value).users)) {
-    payload = { ...srv.value, users: (<any>srv.value).users.filter((u: any) => u?.name && u?.token) }
-  }
+  if (!nativeHasTLS.value) delete payload.tls_id
 
   // save data
   loading.value = true
@@ -135,7 +200,41 @@ const saveChanges = async () => {
   loading.value = false
 }
 
-watch(() => props.visible, (v) => {
-  if (v) updateData(props.id)
-})
+
+let session = 0
+
+watch(() => props.visible, async visible => {
+  const current = ++session
+  if (!visible) {
+    loading.value = false
+    return
+  }
+
+  nativeSchema.value = undefined
+  loading.value = true
+
+  try {
+    srv.value = props.id
+      ? JSON.parse(props.data)
+      : { type: 'derp', tag: '', tls_id: 0 }
+
+    const result = await HttpUtils.get(
+      'api/configSchema?section=service'
+    )
+
+    if (current !== session || !result.success || !result.obj) return
+
+    nativeSchema.value = result.obj
+
+    if (!props.id) {
+      newService(
+        nativeTypes.value.derp
+          ? 'derp'
+          : Object.keys(nativeTypes.value)[0] ?? ''
+      )
+    }
+  } finally {
+    if (current === session) loading.value = false
+  }
+}, { immediate: true })
 </script>

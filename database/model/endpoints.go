@@ -38,7 +38,6 @@ func (o *Endpoint) UnmarshalJSON(data []byte) error {
 		o.TlsId = uint(val)
 	}
 	delete(raw, "tls_id")
-	delete(raw, "tls")
 	o.Ext, _ = json.MarshalIndent(raw["ext"], "", "  ")
 	delete(raw, "ext")
 

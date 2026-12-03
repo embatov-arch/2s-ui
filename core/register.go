@@ -11,173 +11,83 @@ import (
 	suiVless "github.com/shenaba/2s-ui/core/protocol/vless"
 	suiVmess "github.com/shenaba/2s-ui/core/protocol/vmess"
 
-	sbCertificate "github.com/sagernet/sing-box/adapter/certificate"
+	"github.com/sagernet/sing-box/adapter/certificate"
 	"github.com/sagernet/sing-box/adapter/endpoint"
 	"github.com/sagernet/sing-box/adapter/inbound"
 	"github.com/sagernet/sing-box/adapter/outbound"
 	"github.com/sagernet/sing-box/adapter/service"
 	"github.com/sagernet/sing-box/dns"
-	"github.com/sagernet/sing-box/dns/transport"
 	"github.com/sagernet/sing-box/dns/transport/dhcp"
-	"github.com/sagernet/sing-box/dns/transport/fakeip"
-	"github.com/sagernet/sing-box/dns/transport/hosts"
-	"github.com/sagernet/sing-box/dns/transport/local"
-	"github.com/sagernet/sing-box/dns/transport/mdns"
 	"github.com/sagernet/sing-box/dns/transport/quic"
-	"github.com/sagernet/sing-box/protocol/anytls"
-	"github.com/sagernet/sing-box/protocol/block"
-	"github.com/sagernet/sing-box/protocol/bridge"
-	"github.com/sagernet/sing-box/protocol/direct"
-	"github.com/sagernet/sing-box/protocol/group"
-	"github.com/sagernet/sing-box/protocol/http"
+	"github.com/sagernet/sing-box/include"
 	"github.com/sagernet/sing-box/protocol/hysteria"
 	"github.com/sagernet/sing-box/protocol/hysteria2"
-	"github.com/sagernet/sing-box/protocol/mixed"
-	"github.com/sagernet/sing-box/protocol/redirect"
-	"github.com/sagernet/sing-box/protocol/shadowsocks"
-	"github.com/sagernet/sing-box/protocol/shadowtls"
-	"github.com/sagernet/sing-box/protocol/snell"
-	"github.com/sagernet/sing-box/protocol/socks"
-	"github.com/sagernet/sing-box/protocol/ssh"
-	"github.com/sagernet/sing-box/protocol/tor"
-	"github.com/sagernet/sing-box/protocol/trojan"
 	"github.com/sagernet/sing-box/protocol/tuic"
-	"github.com/sagernet/sing-box/protocol/tun"
-	"github.com/sagernet/sing-box/protocol/vless"
-	"github.com/sagernet/sing-box/protocol/vmess"
 	"github.com/sagernet/sing-box/protocol/wireguard"
-	"github.com/sagernet/sing-box/service/api"
 	"github.com/sagernet/sing-box/service/ccm"
 	"github.com/sagernet/sing-box/service/ocm"
-	originca "github.com/sagernet/sing-box/service/origin_ca"
-	"github.com/sagernet/sing-box/service/resolved"
-	"github.com/sagernet/sing-box/service/ssmapi"
 	_ "github.com/sagernet/sing-box/transport/v2rayquic"
 )
 
+// Start with the upstream registry and override only protocols
+// requiring panel-specific extensions.
 func InboundRegistry() *inbound.Registry {
-	registry := inbound.NewRegistry()
+	registry := include.InboundRegistry()
 
-	tun.RegisterInbound(registry)
-	redirect.RegisterRedirect(registry)
-	redirect.RegisterTProxy(registry)
-	direct.RegisterInbound(registry)
-
-	socks.RegisterInbound(registry)
-	http.RegisterInbound(registry)
-	mixed.RegisterInbound(registry)
-
-	shadowsocks.RegisterInbound(registry)
-	snell.RegisterInbound(registry)
-	suiVmess.RegisterInbound(registry)
-	suiTrojan.RegisterInbound(registry)
-	suiNaive.RegisterInbound(registry)
-	shadowtls.RegisterInbound(registry)
-	suiVless.RegisterInbound(registry)
 	suiAnytls.RegisterInbound(registry)
-	suiMieru.RegisterInbound(registry)
-
 	suiHysteria.RegisterInbound(registry)
-	suiTuic.RegisterInbound(registry)
 	suiHysteria2.RegisterInbound(registry)
-
-	registerCloudflaredInbound(registry)
+	suiMieru.RegisterInbound(registry)
+	suiNaive.RegisterInbound(registry)
+	suiTrojan.RegisterInbound(registry)
+	suiTuic.RegisterInbound(registry)
+	suiVless.RegisterInbound(registry)
+	suiVmess.RegisterInbound(registry)
 
 	return registry
 }
 
 func OutboundRegistry() *outbound.Registry {
-	registry := outbound.NewRegistry()
+	registry := include.OutboundRegistry()
 
-	direct.RegisterOutbound(registry)
-	bridge.RegisterOutbound(registry)
-
-	block.RegisterOutbound(registry)
-
-	group.RegisterSelector(registry)
-	group.RegisterURLTest(registry)
-
-	socks.RegisterOutbound(registry)
-	http.RegisterOutbound(registry)
-	shadowsocks.RegisterOutbound(registry)
-	snell.RegisterOutbound(registry)
-	vmess.RegisterOutbound(registry)
-	trojan.RegisterOutbound(registry)
-	registerNaiveOutbound(registry)
-	tor.RegisterOutbound(registry)
-	ssh.RegisterOutbound(registry)
-	shadowtls.RegisterOutbound(registry)
-	vless.RegisterOutbound(registry)
-	anytls.RegisterOutbound(registry)
-
+	// Preserve the panel's unconditional QUIC support.
 	hysteria.RegisterOutbound(registry)
-	tuic.RegisterOutbound(registry)
 	hysteria2.RegisterOutbound(registry)
+	tuic.RegisterOutbound(registry)
 
 	return registry
 }
 
 func EndpointRegistry() *endpoint.Registry {
-	registry := endpoint.NewRegistry()
+	registry := include.EndpointRegistry()
 
+	// The panel has historically included WireGuard unconditionally.
 	wireguard.RegisterEndpoint(registry)
-	registerOpenConnectEndpoint(registry)
-	registerOpenVPNEndpoints(registry)
-	registerTailscaleEndpoint(registry)
 
 	return registry
 }
 
 func DNSTransportRegistry() *dns.TransportRegistry {
-	registry := dns.NewTransportRegistry()
+	registry := include.DNSTransportRegistry()
 
-	transport.RegisterTCP(registry)
-	transport.RegisterUDP(registry)
-	transport.RegisterTLS(registry)
-	transport.RegisterHTTPS(registry)
-	hosts.RegisterTransport(registry)
-	local.RegisterTransport(registry)
-	mdns.RegisterTransport(registry)
-	fakeip.RegisterTransport(registry)
-	resolved.RegisterTransport(registry)
-
+	// Preserve transports previously available without extra build tags.
+	dhcp.RegisterTransport(registry)
 	quic.RegisterTransport(registry)
 	quic.RegisterHTTP3Transport(registry)
-	dhcp.RegisterTransport(registry)
-	registerTailscaleTransport(registry)
-	registerOpenConnectDNSTransport(registry)
-	registerOpenVPNDNSTransport(registry)
 
 	return registry
 }
 
 func ServiceRegistry() *service.Registry {
-	registry := service.NewRegistry()
+	registry := include.ServiceRegistry()
 
-	api.RegisterService(registry)
-	resolved.RegisterService(registry)
-	ssmapi.RegisterService(registry)
-
-	// The rendezvous point for Hysteria2 NAT traversal. Upstream registers it
-	// from registerQUICServices; QUIC is not optional here, so it sits in the
-	// same place the QUIC inbounds and outbounds do.
-	hysteria2.RegisterRealmService(registry)
-
-	registerDERPService(registry)
 	ccm.RegisterService(registry)
 	ocm.RegisterService(registry)
-	registerOOMKillerService(registry)
-	registerUSBIPServices(registry)
+	hysteria2.RegisterRealmService(registry)
 
 	return registry
 }
 
-func CertificateProviderRegistry() *sbCertificate.Registry {
-	registry := sbCertificate.NewRegistry()
-
-	registerACMECertificateProvider(registry)
-	registerTailscaleCertificateProvider(registry)
-	originca.RegisterCertificateProvider(registry)
-
-	return registry
+func CertificateProviderRegistry() *certificate.Registry {
+	return include.CertificateProviderRegistry()
 }

@@ -44,32 +44,76 @@
 
       <!-- ===================== Server side ===================== -->
       <template v-if="side === 's'">
-        <!-- tun brings its own interface options; cloudflared dials out to the
-             Cloudflare edge and sing-box rejects listen fields on it. -->
-        <template v-if="!NoListen.includes(inbound.type)">
-          <Listen :data="inbound" :in-tags="inTags" :proxy-protocol="proxyProtocolOffered" />
-          <MHint v-if="proxyWithoutAddrs" style="margin-bottom: 14px;">{{ $t('in.proxyProtocolNoAddrs', { port: inbound.listen_port }) }}</MHint>
-          <hr class="form-divider" />
+        <template v-if="specialInbound">
+          <Listen
+            :data="inbound"
+            :in-tags="inTags"
+            :proxy-protocol="proxyProtocolOffered"
+          />
+          <Shadowsocks
+            v-if="inbound.type === 'shadowsocks'"
+            :data="inbound"
+          />
+          <ShadowTls
+            v-if="inbound.type === 'shadowtls'"
+            :data="inbound"
+          />
+          <Snell
+            v-if="inbound.type === 'snell'"
+            direction="in"
+            :data="inbound"
+          />
+          <Multiplex
+            v-if="muxAvailable"
+            direction="in"
+            :data="inbound"
+          />
         </template>
-        <Direct v-if="inbound.type == inTypes.Direct" :data="inbound" />
-        <Shadowsocks v-if="inbound.type == inTypes.Shadowsocks" :data="inbound" />
-        <Hysteria v-if="inbound.type == inTypes.Hysteria" :data="inbound" />
-        <Hysteria2 v-if="inbound.type == inTypes.Hysteria2" :data="inbound" />
-        <Naive v-if="inbound.type == inTypes.Naive" direction="in" :data="inbound" />
-        <ShadowTls v-if="inbound.type == inTypes.ShadowTLS" :data="inbound" />
-        <Tuic v-if="inbound.type == inTypes.TUIC" direction="in" :data="inbound" />
-        <Tun v-if="inbound.type == inTypes.Tun" :data="inbound" />
-        <AnyTls v-if="inbound.type == inTypes.AnyTls" direction="in" :data="inbound" />
-        <Mieru v-if="inbound.type == inTypes.Mieru" direction="in" :data="inbound" />
-        <Snell v-if="inbound.type == inTypes.Snell" direction="in" :data="inbound" />
-        <Cloudflared v-if="inbound.type == inTypes.Cloudflared" :data="inbound" />
-        <TProxy v-if="inbound.type == inTypes.TProxy" :inbound="inbound" />
-        <!-- mieru's transport is its own TCP/UDP string, not the V2Ray transport
-             object this form edits; switching that on would overwrite it. -->
-        <Transport v-if="Object.hasOwn(inbound, 'transport') && inbound.type != inTypes.Mieru" :data="inbound" />
+
+        <template v-else>
+          <p v-if="nativeLoading">
+            {{ $t('outSchema.loading') }}
+          </p>
+
+          <SchemaField
+            v-else-if="nativeInboundSchema && nativeActive"
+            :root="nativeInboundSchema"
+            :node="nativeActive"
+            v-model="nativeInboundConfig"
+            :hidden="nativeHidden"
+            :primary="nativePrimary"
+            :references="nativeReferences"
+          />
+
+          <p v-else style="color:var(--rose)">
+            {{ $t('outSchema.unavailable') }}
+          </p>
+
+          <template v-if="proxyProtocolOffered || proxyEnabled">
+            <SwitchLabel
+              v-model="proxyEnabled"
+              :label="$t('listen.proxyProtocol')"
+            />
+            <MHint v-if="proxyEnabled">
+              {{ $t('listen.proxyProtocolHint') }}
+            </MHint>
+            <MHint v-if="proxyEnabled && commonPorts.includes(Number(inbound.listen_port))">
+              {{ $t('listen.proxyProtocolCommonPort', { port: inbound.listen_port }) }}
+            </MHint>
+          </template>
+        </template>
+
+        <MHint v-if="proxyWithoutAddrs">
+          {{ $t('in.proxyProtocolNoAddrs', { port: inbound.listen_port }) }}
+        </MHint>
+
         <Users v-if="hasUser" :clients="clients" :data="initUsers" />
-        <InTLS v-if="hasTls" :inbound="inbound" :tls-configs="tlsConfigs" />
-        <Multiplex v-if="muxAvailable" direction="in" :data="inbound" />
+
+        <InTLS
+          v-if="hasTls"
+          :inbound="inbound"
+          :tls-configs="tlsConfigs"
+        />
 
         <!-- 入站自身的开关和流量上限 (#289)。抽屉只编辑本机入站,节点副本不进来 -->
         <hr class="form-divider" />
@@ -163,20 +207,9 @@ import Ico from '@/components/ui/Ico.vue'
 import IconBtn from '@/components/ui/IconBtn.vue'
 import MHint from '@/components/ui/MHint.vue'
 import Listen from '@/components/forms/out/Listen.vue'
-import Direct from '@/components/forms/in/Direct.vue'
 import Shadowsocks from '@/components/forms/in/Shadowsocks.vue'
-import Hysteria from '@/components/forms/in/Hysteria.vue'
-import Hysteria2 from '@/components/forms/in/Hysteria2.vue'
-import Naive from '@/components/forms/in/Naive.vue'
 import ShadowTls from '@/components/forms/in/ShadowTls.vue'
-import Tuic from '@/components/forms/in/Tuic.vue'
-import Tun from '@/components/forms/in/Tun.vue'
-import AnyTls from '@/components/forms/in/AnyTls.vue'
-import Mieru from '@/components/forms/in/Mieru.vue'
-import Cloudflared from '@/components/forms/in/Cloudflared.vue'
 import Snell from '@/components/forms/out/protocols/Snell.vue'
-import TProxy from '@/components/forms/in/TProxy.vue'
-import Transport from '@/components/forms/out/Transport.vue'
 import Users from '@/components/forms/in/Users.vue'
 import InTLS from '@/components/forms/in/InTLS.vue'
 import Multiplex from '@/components/forms/out/Multiplex.vue'
@@ -186,6 +219,10 @@ import AddrVue from '@/components/forms/in/Addr.vue'
 import SwitchLabel from '@/components/ui/SwitchLabel.vue'
 import BarMini from '@/components/charts/BarMini.vue'
 import { HumanReadable } from '@/plugins/utils'
+
+import HttpUtils from '@/plugins/httputil'
+import SchemaField from '../outbound/SchemaField.vue'
+import { type Schema, catalog } from '../outbound/schema'
 
 const props = defineProps<{
   visible: boolean
@@ -197,7 +234,6 @@ const emit = defineEmits<{ close: [] }>()
 
 const { t } = useI18n({ useScope: 'global' })
 
-const inTypes = InTypes
 
 // protocol select groups (design extra.jsx) — together they cover the full InTypes set
 const proxyTypes = [
@@ -263,6 +299,156 @@ const NoListen = [InTypes.Tun, InTypes.Cloudflared]
 
 const inbound = ref<any>(createInbound('direct', { id: 0, tag: '' }))
 const loading = ref(false)
+
+const nativeInboundSchema = ref<Schema>()
+const nativeLoading = ref(false)
+
+const nativeCatalog = computed<Record<string, Schema[]>>(() =>
+  nativeInboundSchema.value
+    ? catalog(nativeInboundSchema.value)
+    : {}
+)
+
+const specialInbound = computed(() =>
+  ['shadowsocks', 'shadowtls', 'snell'].includes(inbound.value.type)
+)
+
+const nativeActive = computed<Schema | undefined>(() => {
+  const variants = nativeCatalog.value[inbound.value.type]
+  if (!variants?.length) return undefined
+
+  return variants.length === 1
+    ? variants[0]
+    : { oneOf: variants }
+})
+
+// Panel metadata must never be treated as protocol options.
+const panelFields = new Set([
+  'id', 'type', 'tag',
+  'enable', 'volume', 'up', 'down',
+  'tls_id', 'tls',
+  'users', 'addrs', 'out_json',
+  'node_id', 'remote_id',
+  'proxy_protocol', 'ext'
+])
+
+const nativeHidden = [...panelFields]
+
+const nativeInboundConfig = computed({
+  get: (): Record<string, any> => ({
+    ...Object.fromEntries(
+      Object.entries(inbound.value).filter(
+        ([key]) => !panelFields.has(key)
+      )
+    ),
+    type: inbound.value.type,
+    tag: inbound.value.tag
+  }),
+
+  set: (value: Record<string, any>) => {
+    const metadata = Object.fromEntries(
+      Object.entries(inbound.value).filter(
+        ([key]) => panelFields.has(key)
+      )
+    )
+
+    const options = Object.fromEntries(
+      Object.entries(value ?? {}).filter(
+        ([key]) => !panelFields.has(key)
+      )
+    )
+
+    inbound.value = { ...options, ...metadata }
+  }
+})
+
+const nativePrimary = [
+  'listen', 'listen_port',
+  'network', 'transport',
+  'up_mbps', 'down_mbps',
+  'congestion_control',
+  'multiplex', 'obfs',
+  'padding_scheme',
+  'address', 'stack',
+  'interface_name', 'auto_route',
+  'mtu'
+]
+
+function nativeTags(items: any): string[] {
+  return Array.isArray(items)
+    ? items.flatMap(item =>
+        Array.isArray(item?.tag)
+          ? item.tag : [item?.tag]
+      ).filter(
+        (tag): tag is string =>
+          typeof tag === 'string' && tag !== ''
+      )
+    : []
+}
+
+const nativeReferences = computed(() => ({
+  inbound: props.inTags ?? [],
+  outbound: Data().outboundTags ?? [],
+  endpoint: nativeTags(Data().endpoints),
+  service: nativeTags(Data().services),
+  dns_server: nativeTags(Data().config?.dns?.servers),
+  rule_set: nativeTags(Data().config?.route?.rule_set),
+  http_client: nativeTags(Data().config?.http_clients),
+  certificate_provider: nativeTags(
+    Data().config?.certificate_providers
+  ),
+  network_namespace: nativeTags(
+    Data().config?.network_namespaces
+  )
+}))
+
+const proxyEnabled = computed({
+  get: (): boolean => inbound.value.proxy_protocol === true,
+  set: (enabled: boolean) => {
+    if (enabled)
+      inbound.value.proxy_protocol = true
+    else
+      delete inbound.value.proxy_protocol
+  }
+})
+
+const commonPorts = [
+  80, 443, 8080, 8443, 8880,
+  2052, 2053, 2082, 2083,
+  2086, 2087, 2095, 2096
+]
+
+let schemaSession = 0
+
+watch(() => props.visible, async visible => {
+  const current = ++schemaSession
+
+  if (!visible) {
+    nativeLoading.value = false
+    return
+  }
+
+  nativeInboundSchema.value = undefined
+  nativeLoading.value = true
+
+  try {
+    const result = await HttpUtils.get(
+      'api/configSchema?section=inbound'
+    )
+
+    if (
+      current === schemaSession &&
+      result.success &&
+      result.obj
+    ) {
+      nativeInboundSchema.value = result.obj
+    }
+  } finally {
+    if (current === schemaSession)
+      nativeLoading.value = false
+  }
+}, { immediate: true })
+
 const side = ref<string | number>('s')
 const originalTag = ref('')
 // The listen port as loaded, so a save can carry the Multi Domain rows that
@@ -461,6 +647,15 @@ const add_addr = () => {
 
 const saveChanges = async () => {
   if (!props.visible || loading.value) return
+  if (!specialInbound.value && (
+    nativeLoading.value ||
+    !nativeInboundSchema.value ||
+    !nativeActive.value
+  )) {
+    push.error({ message: t('outSchema.unavailable') })
+    return
+  }
+
   // check duplicate tag
   const isDuplicatedTag = Data().checkTag('inbound', inbound.value.id, inbound.value.tag)
   if (isDuplicatedTag) return

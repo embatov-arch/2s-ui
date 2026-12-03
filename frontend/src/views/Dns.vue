@@ -9,14 +9,11 @@
     @close="dnsDrawer.open = false"
     @save="saveDnsDrawer"
   />
-  <DnsRuleDrawer
+  <NativeRuleDrawer
+    section="dns_rule"
     :open="dnsRuleDrawer.open"
     :index="dnsRuleDrawer.index"
     :data="dnsRuleDrawer.data"
-    :clients="clients"
-    :in-tags="inboundTags"
-    :server-tags="dnsServerTags"
-    :rule-sets="ruleSets"
     @close="dnsRuleDrawer.open = false"
     @save="saveDnsRuleDrawer"
   />
@@ -45,42 +42,24 @@
     </div>
 
     <template v-if="ready">
-      <!-- ===================== dns base config ===================== -->
+
       <div>
         <SectionLabel>{{ $t('ui.basics') }}</SectionLabel>
-        <div class="card" style="padding: 18px; margin-top: 10px;">
-          <div class="field-grid">
-            <Field :label="$t('dns.final')" :mb="0">
-              <Select v-model="finalDns">
-                <option value="">{{ $t('dns.firstServer') }}</option>
-                <option v-for="tag in dnsServerTags" :key="tag" :value="tag">{{ tag }}</option>
-              </Select>
-            </Field>
-            <Field :label="$t('dns.domainStrategy')" :mb="0">
-              <Select v-model="dnsStrategy">
-                <option value="">{{ $t('ui.none') }}</option>
-                <option v-for="s in strategies" :key="s" :value="s">{{ s }}</option>
-              </Select>
-            </Field>
-            <Field :label="$t('dns.rule.action.clientSubnet')" :mb="0">
-              <input class="input mono" v-model="clientSubnet" placeholder="0.0.0.0/0" />
-            </Field>
-            <Field :label="$t('dns.cacheCapacity')" :mb="0">
-              <input class="input mono" type="number" min="1024" v-model="cacheCapacity" />
-            </Field>
-            <Field :label="$t('dns.timeout')" :mb="0">
-              <input class="input mono" placeholder="10s" v-model="dnsTimeout" />
-            </Field>
-            <Field v-if="optimistic" :label="$t('dns.optimisticTimeout')" :mb="0">
-              <input class="input mono" placeholder="1m" v-model="optimisticTimeout" />
-            </Field>
-          </div>
-          <div style="display: flex; gap: 24px; flex-wrap: wrap; margin-top: 16px;">
-            <CheckLabel v-model="disableCache" :label="$t('dns.disableCache')" />
-            <CheckLabel v-model="disableExpire" :label="$t('dns.disableExpire')" />
-            <CheckLabel v-model="optimistic" :label="$t('dns.optimistic')" />
-            <CheckLabel v-model="reverseMapping" :label="$t('dns.reverseMapping')" />
-          </div>
+        <div class="card" style="padding:18px;margin-top:10px">
+          <SchemaField
+            v-if="nativeSchema"
+            :root="nativeSchema"
+            :node="nativeSchema"
+            v-model="dns"
+            :hidden="['servers', 'rules']"
+            :primary="nativePrimary"
+            :references="nativeReferences"
+          />
+          <p v-else>
+            {{ $t(nativeLoading
+              ? 'outSchema.loading'
+              : 'outSchema.unavailable') }}
+          </p>
         </div>
       </div>
 
@@ -129,7 +108,7 @@
             <RuleCard
               style="flex: 1;"
               :n="index + 1"
-              :logical="item.type != undefined"
+              :logical="item.type === 'logical'"
               :mode="item.mode"
               :action="item.action"
               :target-key="$t('dns.server')"
@@ -156,11 +135,15 @@
 </template>
 
 <script lang="ts" setup>
-import Select from '@/components/ui/Select.vue'
+
+import SchemaField from '@/layouts/drawers/outbound/SchemaField.vue'
+import { type Schema, resolve } from '@/layouts/drawers/outbound/schema'
+import HttpUtils from '@/plugins/httputil'
+
 import { computed, onBeforeMount, ref, watch } from 'vue'
 import Data from '@/store/modules/data'
 import DnsServerDrawer from '@/layouts/drawers/dns/DnsServerDrawer.vue'
-import DnsRuleDrawer from '@/layouts/drawers/dns/DnsRuleDrawer.vue'
+import NativeRuleDrawer from '@/layouts/drawers/outbound/NativeRuleDrawer.vue'
 import { Config } from '@/types/config'
 import { actionDnsRuleKeys, dnsRule } from '@/types/dns'
 import { FindDiff } from '@/plugins/utils'
@@ -169,8 +152,6 @@ import { dnsColor } from '@/plugins/colors'
 import Btn from '@/components/ui/Btn.vue'
 import Ico from '@/components/ui/Ico.vue'
 import DeleteConfirm from '@/components/ui/DeleteConfirm.vue'
-import Field from '@/components/ui/Field.vue'
-import CheckLabel from '@/components/ui/CheckLabel.vue'
 import SectionLabel from '@/components/ui/SectionLabel.vue'
 import EntityCard from '@/components/ui/EntityCard.vue'
 import RuleCard from '@/components/ui/RuleCard.vue'
@@ -240,11 +221,16 @@ const rslvdTags = computed((): string[] => {
   return Data().services?.filter((e: any) => e.type == 'resolved').map((e: any) => e.tag)
 })
 
-const clients = computed((): string[] => Data().clients.map((c: any) => c.name))
 
-const inboundTags = computed((): string[] => Data().inboundTags)
 
-const dns = computed((): any => appConfig.value.dns)
+
+const dns = computed({
+  get: (): any => appConfig.value.dns ?? {},
+  set: (value: any) => {
+    appConfig.value.dns = value
+  }
+})
+
 
 const dnsServers = computed((): any[] => dns.value?.servers ?? [])
 
@@ -254,85 +240,6 @@ const dnsServerTags = computed((): string[] => {
 
 const dnsRules = computed((): any[] => dns.value?.rules ?? [])
 
-const ruleSets = computed((): string[] => {
-  return appConfig.value?.route?.rule_set?.map((r: any) => r.tag) ?? []
-})
-
-/* ---------------- dns base fields ---------------- */
-const strategies = ['prefer_ipv4', 'prefer_ipv6', 'ipv4_only', 'ipv6_only']
-
-const finalDns = computed({
-  get() { return dns.value?.final ?? '' },
-  set(v: string) { dns.value.final = v.length > 0 ? v : undefined },
-})
-
-const dnsStrategy = computed({
-  get: () => dns.value?.strategy ?? '',
-  set: (v: string) => {
-    if (v.length > 0) dns.value.strategy = v
-    else delete dns.value.strategy
-  },
-})
-
-const clientSubnet = computed({
-  get: () => dns.value?.client_subnet ?? '',
-  set: (v: string) => {
-    if (v.length > 0) dns.value.client_subnet = v
-    else delete dns.value.client_subnet
-  },
-})
-
-const cacheCapacity = computed({
-  get: (): any => dns.value?.cache_capacity ?? '',
-  set: (v: any) => {
-    const n = parseInt(v)
-    if (!isNaN(n)) dns.value.cache_capacity = n
-    else delete dns.value.cache_capacity
-  },
-})
-
-const disableCache = computed({
-  get: () => dns.value?.disable_cache ?? false,
-  set: (v: boolean) => { dns.value.disable_cache = v },
-})
-
-const disableExpire = computed({
-  get: () => dns.value?.disable_expire ?? false,
-  set: (v: boolean) => { dns.value.disable_expire = v },
-})
-
-const reverseMapping = computed({
-  get: () => dns.value?.reverse_mapping ?? false,
-  set: (v: boolean) => { dns.value.reverse_mapping = v },
-})
-
-const dnsTimeout = computed({
-  get: (): string => dns.value?.timeout ?? '',
-  set: (v: string) => {
-    const trimmed = (v ?? '').trim()
-    if (trimmed) dns.value.timeout = trimmed
-    else delete dns.value.timeout
-  },
-})
-
-// Switching it on writes only the flag; the timeout stays absent until it is
-// typed, because sing-box rejects "" for a duration.
-const optimistic = computed({
-  get: (): boolean => dns.value?.optimistic?.enabled === true,
-  set: (v: boolean) => {
-    if (v) dns.value.optimistic = { enabled: true }
-    else delete dns.value.optimistic
-  },
-})
-
-const optimisticTimeout = computed({
-  get: (): string => dns.value?.optimistic?.timeout ?? '',
-  set: (v: string) => {
-    const trimmed = (v ?? '').trim()
-    if (trimmed) dns.value.optimistic.timeout = trimmed
-    else delete dns.value.optimistic.timeout
-  },
-})
 
 /* ---------------- dns server / rule drawers ---------------- */
 const matcherCount = (item: any): number =>
@@ -375,4 +282,56 @@ const confirmDelete = () => {
 
 /* ---------------- ordering (drag & drop + move buttons) ---------------- */
 const { onDragStart, onDrop, move: moveRule } = useReorder(() => dnsRules.value)
+
+const nativeSchema = ref<Schema>()
+const nativeLoading = ref(false)
+
+const nativePrimary = computed(() => nativeSchema.value
+  ? Object.keys(resolve(
+      nativeSchema.value,
+      nativeSchema.value
+    ).properties ?? {})
+  : [])
+
+function nativeTags(items: any): string[] {
+  return Array.isArray(items)
+    ? items.flatMap(item =>
+        Array.isArray(item?.tag)
+          ? item.tag : [item?.tag]
+      ).filter(
+        (tag): tag is string =>
+          typeof tag === 'string' && tag !== ''
+      )
+    : []
+}
+
+const nativeReferences = computed(() => ({
+  outbound: Data().outboundTags ?? [],
+  inbound: Data().inboundTags ?? [],
+  dns_server: nativeTags(Data().config?.dns?.servers),
+  endpoint: nativeTags(Data().endpoints),
+  service: nativeTags(Data().services),
+  rule_set: nativeTags(Data().config?.route?.rule_set),
+  http_client: nativeTags(Data().config?.http_clients),
+  network_namespace:
+    nativeTags(Data().config?.network_namespaces),
+  auth_user: Data().clients.map((client: any) => client.name)
+}))
+
+watch(ready, async value => {
+  if (!value || nativeSchema.value || nativeLoading.value) return
+
+  nativeLoading.value = true
+
+  try {
+    const result = await HttpUtils.get(
+      'api/configSchema?section=dns'
+    )
+    if (result.success && result.obj)
+      nativeSchema.value = result.obj
+  } finally {
+    nativeLoading.value = false
+  }
+}, { immediate: true })
+
 </script>

@@ -541,21 +541,49 @@ func (s *NodeSyncService) runReconcile(nodeId uint, startGen uint64) (syncErr er
 	// An edit that landed while this run was reading state bumped the
 	// generation: leave dirty set (the heartbeat reruns the diff) instead of
 	// wiping a mark whose change we never pushed.
-	if !s.dirtyUnchangedSince(startGen) {
-		return db.Model(model.Node{}).Where("id = ?", nodeId).Update("last_sync", now).Error
+	var cleared bool
+
+	// Acquire the database write transaction before checking
+	// the generation. Client saves use the same lock order.
+	err = db.Transaction(func(tx *gorm.DB) error {
+		if !s.dirtyUnchangedSince(startGen) {
+			return tx.Model(model.Node{}).
+				Where("id = ?", nodeId).
+				Update("last_sync", now).Error
+		}
+
+		res := tx.Model(model.Node{}).
+			Where("id = ? AND dirty = ?", nodeId, true).
+			Updates(map[string]interface{}{
+				"dirty":     false,
+				"last_sync": now,
+			})
+
+		if res.Error != nil {
+			return res.Error
+		}
+
+		cleared = res.RowsAffected > 0
+
+		if !cleared {
+			return tx.Model(model.Node{}).
+				Where("id = ?", nodeId).
+				Update("last_sync", now).Error
+		}
+
+		return nil
+	})
+
+	if err != nil {
+		return err
 	}
-	res := db.Model(model.Node{}).Where("id = ? AND dirty = ?", nodeId, true).
-		Updates(map[string]interface{}{"dirty": false, "last_sync": now})
-	if res.Error != nil {
-		return res.Error
-	}
-	if res.RowsAffected > 0 {
+
+	if cleared {
 		// The nodes list hides behind the lu gate; without this bump a cleared
 		// badge lingers in every open UI until some unrelated change.
 		SetLastUpdate(now)
-		return nil
 	}
-	return db.Model(model.Node{}).Where("id = ?", nodeId).Update("last_sync", now).Error
+	return nil
 }
 
 // expectedClients builds the desired @cluster client set for a node: every

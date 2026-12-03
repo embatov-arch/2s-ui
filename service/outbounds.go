@@ -20,10 +20,59 @@ type OutboundService struct{}
 // Schema describes the exact outbound options registered in the embedded core.
 // This does not start a box or make network connections.
 func (o *OutboundService) Schema() (json.RawMessage, error) {
+	return nativeConfigSchema("outbound")
+}
+
+// All option schemas come from the embedded core.
+func nativeConfigSchema(section string) (json.RawMessage, error) {
 	if corePtr == nil {
 		return nil, common.NewError("core not initialized")
 	}
-	return schema.Generate(corePtr.GetCtx(), reflect.TypeFor[option.Outbound]())
+
+	var optionType reflect.Type
+	switch section {
+	case "", "config":
+		optionType = reflect.TypeFor[option.Options]()
+	case "inbound":
+		optionType = reflect.TypeFor[option.Inbound]()
+	case "outbound":
+		optionType = reflect.TypeFor[option.Outbound]()
+	case "dns":
+		optionType = reflect.TypeFor[option.DNSOptions]()
+	case "dns_server":
+		optionType = reflect.TypeFor[option.DNSServerOptions]()
+	case "dns_rule":
+		optionType = reflect.TypeFor[option.DNSRule]()
+	case "route":
+		optionType = reflect.TypeFor[option.RouteOptions]()
+	case "route_rule":
+		optionType = reflect.TypeFor[option.Rule]()
+	case "rule_set":
+		optionType = reflect.TypeFor[option.RuleSet]()
+	case "endpoint":
+		optionType = reflect.TypeFor[option.Endpoint]()
+	case "service":
+		optionType = reflect.TypeFor[option.Service]()
+	case "certificate_provider":
+		optionType = reflect.TypeFor[option.CertificateProvider]()
+	case "http_client":
+		optionType = reflect.TypeFor[option.HTTPClient]()
+
+	case "tls_server":
+		optionType = reflect.TypeFor[option.InboundTLSOptions]()
+	case "tls_client":
+		optionType = reflect.TypeFor[option.OutboundTLSOptions]()
+	case "ntp":
+		optionType = reflect.TypeFor[option.NTPOptions]()
+	default:
+		return nil, common.NewError("unknown schema section")
+	}
+
+	return schema.Generate(corePtr.GetCtx(), optionType)
+}
+
+func (s *ConfigService) ConfigSchema(section string) (json.RawMessage, error) {
+	return nativeConfigSchema(section)
 }
 
 func (o *OutboundService) GetAll() (*[]map[string]interface{}, error) {

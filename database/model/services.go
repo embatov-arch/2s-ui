@@ -38,7 +38,6 @@ func (i *Service) UnmarshalJSON(data []byte) error {
 		i.TlsId = uint(val)
 	}
 	delete(raw, "tls_id")
-	delete(raw, "tls")
 
 	// Remaining fields
 	i.Options, err = json.MarshalIndent(raw, "", "  ")
@@ -51,9 +50,6 @@ func (i Service) MarshalJSON() ([]byte, error) {
 	combined := make(map[string]interface{})
 	combined["type"] = i.Type
 	combined["tag"] = i.Tag
-	if i.Tls != nil {
-		combined["tls"] = i.Tls.Server
-	}
 
 	if i.Options != nil {
 		var restFields map[string]json.RawMessage
@@ -64,6 +60,10 @@ func (i Service) MarshalJSON() ([]byte, error) {
 		for k, v := range restFields {
 			combined[k] = v
 		}
+	}
+
+	if i.Tls != nil && !isEmptyJSON(i.Tls.Server) {
+		combined["tls"] = i.Tls.Server
 	}
 
 	return json.Marshal(combined)
