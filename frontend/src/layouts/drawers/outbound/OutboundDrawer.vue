@@ -17,8 +17,11 @@
       </div>
       <p v-if="!schemaReady" style="color: var(--text-3)">{{ loading ? $t('outSchema.loading') : $t('outSchema.unavailable') }}</p>
       <p v-else-if="!active" style="color: var(--rose)">{{ $t('outSchema.unsupported') }}</p>
-      <SchemaField v-else-if="schema" :key="revision" :root="schema" :node="active" v-model="outbound"
-        :hidden="['type', 'tag', 'id']" :primary="primary" :references="references" />
+      <template v-else-if="schema">
+        <Hysteria2Form v-if="outbound.type === 'hysteria2'" :data="outbound" />
+        <SchemaField :key="revision" :root="schema" :node="active" v-model="outbound"
+          :hidden="hiddenKeys" :primary="primary" :references="references" />
+      </template>
     </div>
     <div v-else>
       <Field :label="$t('client.external')"><input class="input mono" dir="ltr" v-model="link" /></Field>
@@ -43,6 +46,7 @@ import Field from '@/components/ui/Field.vue'
 import Select from '@/components/ui/Select.vue'
 import Btn from '@/components/ui/Btn.vue'
 import SchemaField from './SchemaField.vue'
+import Hysteria2Form from './Hysteria2Form.vue'
 import { type Schema, catalog, initial, issue } from './schema'
 const props = defineProps<{ visible: boolean; id: number; data: string; tags: string[] }>()
 const emit = defineEmits<{ close: [] }>()
@@ -61,6 +65,13 @@ const active = computed<Schema | undefined>(() => {
 })
 // Only layout hints: fields are shown iff they actually exist in the core schema.
 const primary = ['server', 'server_port', 'username', 'user', 'password', 'uuid', 'method', 'security', 'version', 'psk', 'flow', 'outbounds', 'tls', 'transport', 'obfs', 'realm', 'multiplex', 'udp_over_tcp']
+// Hysteria2 keeps the original hand-made controls for its own options; the
+// generated form skips those keys and still renders everything else from the core schema.
+const hy2Own = ['password', 'up_mbps', 'down_mbps', 'bbr_profile', 'obfs', 'server_ports', 'hop_interval',
+  'hop_interval_max', 'realm', 'disable_chrome_parrot', 'network']
+const hiddenKeys = computed(() => ['type', 'tag', 'id',
+  ...(outbound.value.type === 'hysteria2'
+    ? [...hy2Own, ...(outbound.value.realm != undefined ? ['server', 'server_port'] : [])] : [])])
 const tagsOf = (items: any): string[] => Array.isArray(items) ? items.map(o => o?.tag).filter((tag): tag is string => typeof tag === 'string' && tag !== '') : []
 const references = computed(() => ({
   outbound: props.tags.filter(tag => tag !== outbound.value.tag),
