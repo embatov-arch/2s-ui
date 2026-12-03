@@ -115,9 +115,10 @@
       <input v-if="own(n,'const')" class="input mono" readonly :value="String(n.const)" />
       <Select v-else-if="n.enum || n.type === 'boolean'"
         :model-value="choiceIndex" @update:model-value="setChoice">
-        <option :value="-1">—</option>
+        <option :value="-1">{{ name === 'network' ? 'TCP/UDP' : '—' }}</option>
         <option v-for="(choice,i) in choices" :key="i" :value="i">
-          {{ String(choice) || $t('outSchema.emptyString') }}
+          {{ name === 'network' ? String(choice).toUpperCase()
+            : String(choice) || $t('outSchema.emptyString') }}
         </option>
       </Select>
       <template v-else-if="n.type === 'string'">
@@ -349,9 +350,14 @@ const hint = computed(() => n.value.deprecated ? t('outSchema.deprecated')
   : n.value.pattern ? t('outSchema.format')+': '+n.value.pattern
   : !n.value.type && !own(n.value,'const') && !n.value.enum ? t('outSchema.preserved') : undefined)
 function textInput(e:Event) { update((e.target as HTMLInputElement).value) }
+// Like the original forms: 0 or empty bandwidth means "not set" (core default,
+// BBR for Hysteria2), so the key is removed instead of saved as 0.
+const zeroUnsets = /^(up_mbps|down_mbps)$/
 function numberInput(e:Event) {
   const el = e.target as HTMLInputElement
-  update(el.validity.badInput ? null : el.value === '' ? undefined : el.valueAsNumber)
+  if (el.validity.badInput) return update(null)
+  if (el.value === '' || (zeroUnsets.test(props.name ?? '') && el.valueAsNumber === 0)) return update(undefined)
+  update(el.valueAsNumber)
 }
 </script>
 
