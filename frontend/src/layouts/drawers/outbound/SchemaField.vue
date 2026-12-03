@@ -83,8 +83,7 @@
 
       <div v-if="showFields" class="grid2">
         <div v-for="k in shown" :key="k"
-          :style="pairedEndpoint && ['server','server_port'].includes(k)
-            ? undefined : { gridColumn: '1 / -1' }">
+          :style="wide(k) ? { gridColumn: '1 / -1' } : undefined">
           <SchemaField :root="root" :node="property(k)"
             :model-value="obj[k]" :name="k"
             :label="fieldLabel(k) + (required.has(k) ? ' *' : '')"
@@ -155,6 +154,7 @@ import Field from '@/components/ui/Field.vue'
 import Select from '@/components/ui/Select.vue'
 import Btn from '@/components/ui/Btn.vue'
 import { ALPN_OPTIONS } from '@/types/tls'
+import { ruLabels } from './fieldLabels'
 import { type Schema, resolve, alternatives, choose, initial, switchVariant,
   variantLabel, matches, issue, objectValue, own } from './schema'
 
@@ -164,7 +164,7 @@ const props = defineProps<{
   tlsControl?: boolean; removable?: boolean
 }>()
 const emit = defineEmits<{ 'update:modelValue': [value:any] }>()
-const { t, te } = useI18n({ useScope:'global' })
+const { t, te, locale } = useI18n({ useScope:'global' })
 const update = (v:any) => emit('update:modelValue',v)
 const n = computed(() => resolve(props.root,props.node))
 const options = computed(() => alternatives(props.root,n.value))
@@ -205,13 +205,24 @@ const nativeLabels: Record<string,string> = {
   type:'type', disable_sni:'tls.disableSni', min_version:'tls.minVer',
   max_version:'tls.maxVer', cipher_suites:'tls.cs', certificate_path:'tls.certPath',
   query_server_name:'tls.queryServerName', fragment:'tls.fragment',
-  record_fragment:'tls.recordFragment', fragment_fallback_delay:'tls.fragmentDelay'
+  record_fragment:'tls.recordFragment', fragment_fallback_delay:'tls.fragmentDelay',
+  // Keys already used by the original hand-made forms.
+  uuid:'ui.uuid', flow:'types.vless.flow', packet_encoding:'types.vless.udpEnc',
+  password:'types.pw', bbr_profile:'types.hy.bbrProfile', obfs:'types.hy.obfs',
+  realm:'types.hy.realm', disable_chrome_parrot:'types.hy.disableChromeParrot',
+  server_ports:'rule.portRange', hop_interval_max:'types.hy.hopIntervalMax', tag:'objects.tag'
 }
 function translated(key:string,fallback:string) {
   return te(key) || te(key,'en') ? t(key) : fallback
 }
+// New core fields still show up: readable English name instead of a raw key.
+const humanize = (k:string) => {
+  const s = k.replace(/_/g,' ')
+  return s.charAt(0).toUpperCase() + s.slice(1)
+}
+const builtin = (k:string) => String(locale.value).startsWith('ru') && ruLabels[k] ? ruLabels[k]! : humanize(k)
 const fieldLabel = (k:string) => translated('outSchema.fields.'+k,
-  translated(nativeLabels[k] || 'outSchema.fields.'+k,k))
+  translated(nativeLabels[k] || 'outSchema.fields.'+k, builtin(k)))
 function formatName(p:Schema):string {
   const r = resolve(props.root,p)
   if (r.type === 'array' && r.items)
@@ -246,8 +257,15 @@ const shown = computed(() => [...new Set([
   ...required.value,...Object.keys(obj.value)
 ])].filter(k => visible(k) && (own(obj.value,k) || required.value.has(k) ||
   tlsField(k) || !section(k))))
-const pairedEndpoint = computed(() =>
-  shown.value.includes('server') && shown.value.includes('server_port'))
+// Short scalar fields sit two per row like the original forms; everything
+// structured or long takes the full width.
+const longName = /^(private_key|certificate|client_certificate|client_key|config|headers|path|alpn)$/
+function wide(k:string) {
+  const p = resolve(props.root,property(k))
+  if (alternatives(props.root,p).length) return true
+  if (!p.type || p.type === 'object' || p.type === 'array') return true
+  return longName.test(k)
+}
 const optionKeys = computed(() => [...new Set([
   ...Object.keys(n.value.properties ?? {}),...Object.keys(obj.value)
 ])].filter(k => visible(k) && !required.value.has(k) && !tlsField(k)))
