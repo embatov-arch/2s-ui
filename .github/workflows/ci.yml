@@ -11,6 +11,7 @@ name: CI
 # minutes each and buys the simpler thing: no filter to drift out of sync, and no
 # skipped job to confuse a required status check.
 on:
+  workflow_dispatch:
   pull_request:
   push:
     branches:
