@@ -1,6 +1,7 @@
 import ui from './ui/vi'
 
 export default {
+  managedEndpoint: {"subtitle": "Điểm cuối VPN", "enable": "Quản lý quyền truy cập", "publicServer": "Địa chỉ máy chủ công khai", "hint": "Máy khách được chọn nhận kết nối MASQUE riêng trong đăng ký JSON sing-box 1.15+."},
   ui,
   success: "Thành công",
   failed: "Thất bại",

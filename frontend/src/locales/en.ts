@@ -1,6 +1,7 @@
 import ui from './ui/en'
 
 export default {
+  managedEndpoint: {"subtitle": "VPN endpoints", "enable": "Managed client access", "publicServer": "Public server address", "hint": "Selected clients receive their own MASQUE connection in the sing-box JSON subscription (1.15+). Unassigned clients have no access."},
   ui,
   success: "success",
   failed: "failed",

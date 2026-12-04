@@ -295,17 +295,17 @@ function addKey() {
 const arrayNode = computed<Schema | undefined>(() => {
   if (n.value.type === 'array' && n.value.items) return n.value
   const variants = options.value.map(p => resolve(props.root,p))
-  if (variants.length !== 2 || !variants.some(p => p.type === 'string')) return
+  if (variants.length !== 2) return
   return variants.find(p => p.type === 'array' && p.items &&
-    resolve(props.root,p.items).type === 'string')
+    variants.some(v => v.type !== 'array' && v.type === resolve(props.root,p.items!).type))
 })
 const listMode = computed(() => !!arrayNode.value &&
   (props.modelValue === undefined || Array.isArray(props.modelValue) ||
-    (options.value.length > 0 && typeof props.modelValue === 'string')))
+    (options.value.length > 0 && ['string','number'].includes(typeof props.modelValue))))
 const list = computed<any[]>(() => Array.isArray(props.modelValue)
-  ? props.modelValue : typeof props.modelValue === 'string' ? [props.modelValue] : [])
+  ? props.modelValue : ['string','number'].includes(typeof props.modelValue) ? [props.modelValue] : [])
 function setList(values:any[]) {
-  update(typeof props.modelValue === 'string' && values.length === 1 &&
+  update(['string','number'].includes(typeof props.modelValue) && values.length === 1 &&
     matches(props.root,n.value,values[0]) ? values[0] : values)
 }
 function setItem(i:number,v:any) {
@@ -347,7 +347,6 @@ const setReference = (i:number) => update(i < 0 ? undefined : referenceTags.valu
 const secret = computed(() => /password|passphrase|psk|token|userkey|client_key$/.test(props.name ?? ''))
 const multiline = computed(() => /^(private_key|certificate|client_certificate|client_key|config)$/.test(props.name ?? ''))
 const hint = computed(() => n.value.deprecated ? t('outSchema.deprecated')
-  : n.value.pattern ? t('outSchema.format')+': '+n.value.pattern
   : !n.value.type && !own(n.value,'const') && !n.value.enum ? t('outSchema.preserved') : undefined)
 function textInput(e:Event) { update((e.target as HTMLInputElement).value) }
 // Like the original forms: 0 or empty bandwidth means "not set" (core default,

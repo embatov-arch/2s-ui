@@ -1,6 +1,7 @@
 import ui from './ui/ru'
 
 export default {
+  managedEndpoint: {"subtitle": "Конечные точки VPN", "enable": "Управление доступом клиентов", "publicServer": "Публичный адрес сервера", "hint": "Назначенные клиенты получают своё MASQUE-подключение в JSON-подписке sing-box (1.15+). Остальным доступ закрыт."},
   ui,
   success: "успех",
   failed: "ошибка",

@@ -4,7 +4,7 @@
     icon="endpoint"
     :color="endpoint.type === 'tailscale' ? 'var(--violet)' : 'var(--cyan)'"
     :title="isNew ? $t('ui.epNew') : endpoint.tag"
-    :sub="isNew ? $t('ui.epSub') : endpoint.type"
+    :sub="isNew ? $t('managedEndpoint.subtitle') : endpoint.type"
     :save-label="isNew ? $t('ui.create') : $t('actions.save')"
     :width="500"
     :loading="loading"
@@ -62,6 +62,16 @@
         :references="nativeReferences"
       />
       <p v-else>{{ $t('outSchema.unsupported') }}</p>
+      <template v-if="endpoint.type === 'masque-server'">
+        <SwitchLabel v-if="!wasManaged" v-model="managed" :label="$t('managedEndpoint.enable')" />
+        <template v-if="managed">
+          <Field :label="$t('managedEndpoint.publicServer')">
+            <input class="input mono" v-model="publicServer" :placeholder="endpoint.tls?.server_name ?? ''" />
+          </Field>
+          <MHint>{{ $t('managedEndpoint.hint') }}</MHint>
+          <Users :clients="clients" :data="initUsers" />
+        </template>
+      </template>
     </template>
   </MDrawer>
 </template>
@@ -72,7 +82,7 @@ import { computed, ref, watch } from 'vue'
 import Data from '@/store/modules/data'
 import HttpUtils from '@/plugins/httputil'
 import RandomUtil from '@/plugins/randomUtil'
-import { EpTypes, Endpoint, createEndpoint } from '@/types/endpoints'
+import { EpTypes, createEndpoint } from '@/types/endpoints'
 import MDrawer from '@/components/ui/MDrawer.vue'
 import Field from '@/components/ui/Field.vue'
 import Segmented from '@/components/ui/Segmented.vue'
@@ -80,6 +90,12 @@ import Dial from '@/components/forms/out/Dial.vue'
 import Wireguard from '@/components/forms/out/protocols/Wireguard.vue'
 import Warp from '@/components/forms/out/protocols/Warp.vue'
 import EndpointTls from '@/components/forms/out/tls/EndpointTls.vue'
+import Users from '@/components/forms/in/Users.vue'
+import SwitchLabel from '@/components/ui/SwitchLabel.vue'
+import MHint from '@/components/ui/MHint.vue'
+import { bindableClients, resolveInitUsers, initUsersIncomplete, type InitUsers } from '@/types/clients'
+import { push } from 'notivue'
+import { useI18n } from 'vue-i18n'
 
 
 import SchemaField from '../outbound/SchemaField.vue'
@@ -98,10 +114,23 @@ const emit = defineEmits<{ close: [] }>()
 
 const epTypes = EpTypes
 // Endpoints that terminate or present TLS can reuse a panel TLS config.
-const HasTls = [EpTypes.OpenConnect, EpTypes.OpenVPNClient, EpTypes.OpenVPNServer]
+const HasTls: string[] = [EpTypes.OpenConnect, EpTypes.OpenVPNClient, EpTypes.OpenVPNServer, "masque-server"]
 // openvpn-server listens rather than dials, so it takes no dialer options.
 
-const endpoint = ref<Endpoint>(createEndpoint('wireguard', { tag: '' }))
+const endpoint = ref<any>(createEndpoint('wireguard', { tag: '' }))
+const { t } = useI18n({useScope:'global'})
+const managed = ref(false)
+const wasManaged = ref(false)
+const publicServer = ref('')
+const initUsers = ref<InitUsers>({model:'none',values:[]})
+const clients = computed(() => bindableClients(Data().clients ?? []))
+function loadAccess() {
+  const ext = endpoint.value.ext ?? {}
+  wasManaged.value = Array.isArray(ext.managed_clients)
+  managed.value = wasManaged.value
+  publicServer.value = ext.public_server ?? ''
+  initUsers.value = {model: ext.managed_clients?.length ? 'client' : 'none', values: (ext.managed_clients ?? []).filter((id:number) => clients.value.some((c:any) => c.id === id))}
+}
 const loading = ref(false)
 
 const isNew = computed(() => props.id === 0)
@@ -151,12 +180,13 @@ const nativeReferences = computed(() => ({
 
 const nativeHidden = computed(() => [
   'id', 'type', 'tag', 'tls_id', 'ext',
-  ...(endpoint.value.tls_id > 0 ? ['tls'] : [])
+  ...(endpoint.value.tls_id > 0 ? ['tls'] : []),
+  ...(endpoint.value.type === 'masque-server' && managed.value ? ['users'] : [])
 ])
 
 const nativePrimary = [
   'listen', 'listen_port', 'server', 'server_port',
-  'username', 'password', 'users', 'address',
+  'username', 'password', 'users', 'address', 'version',
   'network', 'mode', 'tls', 'detour'
 ]
 
@@ -177,6 +207,7 @@ const updateData = async (id: number) => {
     endpoint.value = ['wireguard', 'warp'].includes(newData.type)
       ? createEndpoint(newData.type, newData)
       : newData
+    loadAccess()
   } else {
     endpoint.value.type = 'wireguard'
     endpoint.value.listen_port = RandomUtil.randomIntRange(10000, 60000)
@@ -202,6 +233,11 @@ const changeType = async () => {
       data.listen_port = RandomUtil.randomIntRange(10000, 60000)
 
     endpoint.value = { ...data, type, tag }
+    loadAccess()
+    if (type === 'masque-server') {
+      endpoint.value.version = [1,2,3]
+      managed.value = true
+    }
     return
   }
 
@@ -249,6 +285,7 @@ const changeType = async () => {
     }
   }
   endpoint.value = createEndpoint(endpoint.value.type, prevConfig)
+  loadAccess()
   // Carry the selected TLS config across only while the new type can use one.
   if (keepTls != undefined) (<any>endpoint.value).tls_id = keepTls
 }
@@ -272,7 +309,14 @@ const saveChanges = async () => {
 
   // save data
   loading.value = true
-  const success = await Data().save('endpoints', props.id == 0 ? 'new' : 'edit', { ...endpoint.value, id: props.id })
+  const data = { ...endpoint.value, id: props.id }
+  if (data.type === 'masque-server' && managed.value) {
+    if (initUsersIncomplete(initUsers.value)) {
+      push.error({message:t('error.pickClients')}); loading.value=false; return
+    }
+    data.ext = {...(data.ext ?? {}), managed_clients: resolveInitUsers(clients.value,initUsers.value), public_server: publicServer.value.trim()}
+  }
+  const success = await Data().save('endpoints', props.id == 0 ? 'new' : 'edit', data)
   if (success) emit('close')
   loading.value = false
 }

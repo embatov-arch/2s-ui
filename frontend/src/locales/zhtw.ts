@@ -1,6 +1,7 @@
 import ui from './ui/zhtw'
 
 export default {
+  managedEndpoint: {"subtitle": "VPN 端點", "enable": "管理用戶端存取", "publicServer": "公開伺服器位址", "hint": "已分配的用戶端在 sing-box 1.15+ JSON 訂閱中取得各自的 MASQUE 連線。"},
   ui,
   success: "成功",
   failed: "失敗",

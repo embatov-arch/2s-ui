@@ -15,6 +15,8 @@ import "encoding/json"
 func projectEndpointTLS(endpointType string, tlsConfig *Tls) (json.RawMessage, error) {
 	var source map[string]json.RawMessage
 	switch endpointType {
+	case "masque-server":
+		return tlsConfig.Server, nil
 	case "openvpn-server":
 		// A server presents a certificate, so it reads the server side.
 		if len(tlsConfig.Server) == 0 {

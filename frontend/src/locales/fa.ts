@@ -1,6 +1,7 @@
 import ui from './ui/fa'
 
 export default {
+  managedEndpoint: {"subtitle": "نقاط پایانی VPN", "enable": "مدیریت دسترسی کاربران", "publicServer": "آدرس عمومی سرور", "hint": "کاربران انتخاب‌شده اتصال MASQUE خود را در اشتراک JSON سینگ‌باکس ۱.۱۵ و بالاتر دریافت می‌کنند."},
   ui,
   success: "موفق",
   failed: "خطا",

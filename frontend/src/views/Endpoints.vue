@@ -26,7 +26,7 @@
       <Btn
         sm
         :loading="testingAll"
-        :disabled="testingAll || endpoints.length === 0"
+        :disabled="testingAll || testableEndpoints.length === 0"
         @click="checkAllEndpoints"
       >
         <Ico name="chart" :size="15" /> {{ $t('actions.testAll') }}
@@ -51,6 +51,7 @@
         <template #actions>
           <CardBtn icon="edit" :title="$t('actions.edit')" @click="openDrawer(item.id)" />
           <CardBtn
+            v-if="String(item.type) !== 'masque-server'"
             icon="bolt"
             border
             :title="$t('ui.delay')"
@@ -110,6 +111,8 @@ const onlines = computed(() => [
   ...dataStore.onlines.outbound ?? [],
 ])
 
+const testableEndpoints = computed(() => endpoints.value.filter(e => String(e.type) !== "masque-server"))
+
 // ---------------- delay check ----------------
 // Endpoints register as outbounds in the core, so the same api/checkOutbound
 // latency probe used on the Outbounds page works here unchanged.
@@ -119,7 +122,7 @@ const {
   check: checkEndpoint,
   checkAll: checkAllEndpoints,
   delayRow,
-} = useDelayCheck(() => endpoints.value)
+} = useDelayCheck(() => testableEndpoints.value)
 
 // ---------------- card rows ----------------
 const cardRows = (item: any): EntityRow[] => [
@@ -133,8 +136,7 @@ const cardRows = (item: any): EntityRow[] => [
     v: item.listen_port > 0 ? item.listen_port : t('ui.none'),
     mono: item.listen_port > 0,
   },
-  { k: t('types.wg.peers'), v: item.peers?.length ?? t('ui.none') },
-  delayRow(item.tag),
+  ...(item.type === 'masque-server' ? [{ k: t('pages.clients'), v: item.ext?.managed_clients?.length ?? item.users?.length ?? 0 }] : [{ k: t('types.wg.peers'), v: item.peers?.length ?? t('ui.none') }, delayRow(item.tag)]),
 ]
 
 // ---------------- drawers / modals ----------------

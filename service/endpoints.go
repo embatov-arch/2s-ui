@@ -54,7 +54,7 @@ func (o *EndpointService) GetAllConfig(db *gorm.DB) ([]json.RawMessage, error) {
 		return nil, err
 	}
 	for _, endpoint := range endpoints {
-		endpointJson, err := endpoint.MarshalJSON()
+		endpointJson, err := endpointConfig(db, endpoint)
 		if err != nil {
 			return nil, err
 		}
@@ -78,6 +78,10 @@ func (s *EndpointService) Save(tx *gorm.DB, act string, data json.RawMessage) (r
 			if err != nil {
 				return false, err
 			}
+		}
+
+		if err = prepareEndpointAccess(tx, &endpoint, act); err != nil {
+			return false, err
 		}
 
 		// Before the WARP calls below: registering one creates a device with
@@ -120,7 +124,7 @@ func (s *EndpointService) Save(tx *gorm.DB, act string, data json.RawMessage) (r
 		}
 
 		if corePtr.IsRunning() {
-			configData, err := endpoint.MarshalJSON()
+			configData, err := endpointConfig(tx, &endpoint)
 			if err != nil {
 				return false, err
 			}
@@ -132,7 +136,7 @@ func (s *EndpointService) Save(tx *gorm.DB, act string, data json.RawMessage) (r
 				}
 			}
 			oldTag := old.Tag
-			if act == "edit" && oldTag == endpoint.Tag && sameConfig(old.MarshalJSON, configData) && corePtr.HasEndpoint(oldTag) {
+			if act == "edit" && oldTag == endpoint.Tag && sameConfig(func() ([]byte, error) { return endpointConfig(tx, &old) }, configData) && corePtr.HasEndpoint(oldTag) {
 				// Saved as it was, or with only panel-side fields changed:
 				// as in OutboundService.Save, nothing for the core to do.
 			} else if act == "edit" && oldTag == endpoint.Tag && len(corePtr.EndpointDependents(oldTag)) > 0 {
@@ -211,11 +215,11 @@ func (s *EndpointService) RestartEndpoints(tx *gorm.DB, ids []uint) (restartCore
 			restartCore = true
 			continue
 		}
-		endpointConfig, err := endpoint.MarshalJSON()
+		configData, err := endpointConfig(tx, endpoint)
 		if err != nil {
 			return false, err
 		}
-		err = corePtr.AddEndpoint(endpointConfig)
+		err = corePtr.AddEndpoint(configData)
 		if err != nil {
 			return false, err
 		}

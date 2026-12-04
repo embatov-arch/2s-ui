@@ -86,6 +86,26 @@ func (j *JsonService) GetJson(subId string, format string) (*string, []string, e
 	}
 	reserved := append(append([]string{}, defaultOutboundTags...), groupTags(groups)...)
 	uniqueOutboundTags(*outbounds, *outTags, reserved...)
+	endpoints, err := service.SubscriptionEndpoints(client)
+	if err != nil {
+		return nil, nil, err
+	}
+	used := map[string]bool{}
+	for _, tag := range reserved {
+		used[tag] = true
+	}
+	for _, tag := range *outTags {
+		used[tag] = true
+	}
+	for _, ep := range endpoints {
+		tag, _ := ep["tag"].(string)
+		if tag == "" || used[tag] {
+			return nil, nil, fmt.Errorf("duplicate subscription endpoint tag %q", tag)
+		}
+		used[tag] = true
+		*outbounds = append(*outbounds, ep)
+		*outTags = append(*outTags, tag)
+	}
 	resolveDetours(*outbounds, links)
 
 	members := groupMembers(*outTags, links)
@@ -100,6 +120,16 @@ func (j *JsonService) GetJson(subId string, format string) (*string, []string, e
 	}
 
 	jsonConfig["outbounds"] = outbounds
+	if len(endpoints) > 0 {
+		ordinary := make([]map[string]interface{}, 0, len(*outbounds))
+		for _, out := range *outbounds {
+			if out["type"] != "masque-client" {
+				ordinary = append(ordinary, out)
+			}
+		}
+		jsonConfig["outbounds"] = ordinary
+		jsonConfig["endpoints"] = endpoints
+	}
 
 	// Add other objects from settings.
 	//

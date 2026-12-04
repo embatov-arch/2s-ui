@@ -455,17 +455,27 @@ func HoldCore(fn func()) {
 // fallback restart could not bring up.
 func (s *ConfigService) ResetTraffic(reset func() ([]uint, error)) (resetErr error, coreErr error) {
 	var updateErr error
+	var endpointRestart bool
 	HoldCore(func() {
 		var inboundIds []uint
 		inboundIds, resetErr = reset()
 		if resetErr == nil && len(inboundIds) > 0 {
 			updateErr = s.InboundService.UpdateInboundsUsers(database.GetDB(), inboundIds)
 		}
+		if resetErr == nil {
+			var accessErr error
+			endpointRestart, accessErr = s.EndpointService.RefreshManagedAccess(database.GetDB())
+			if updateErr == nil {
+				updateErr = accessErr
+			}
+		}
 	})
-	if resetErr != nil || updateErr == nil {
+	if resetErr != nil || (updateErr == nil && !endpointRestart) {
 		return resetErr, nil
 	}
-	logger.Warning("in-place user update after the traffic reset failed, restarting the core: ", updateErr)
+	if updateErr != nil {
+		logger.Warning("in-place user update after the traffic reset failed, restarting the core: ", updateErr)
+	}
 	return nil, s.RestartCore()
 }
 
@@ -703,6 +713,11 @@ func (s *ConfigService) Save(obj string, act string, data json.RawMessage, initU
 
 	switch obj {
 	case "clients":
+		before, snapshotErr := managedEndpointSnapshot(tx)
+		if snapshotErr != nil {
+			err = snapshotErr
+			return nil, err
+		}
 		var write *ClientWrite
 		write, err = s.ClientService.Save(tx, act, data, hostname)
 		if err == nil {
@@ -712,6 +727,14 @@ func (s *ConfigService) Save(obj string, act string, data json.RawMessage, initU
 				if err != nil {
 					return nil, common.NewErrorf("failed to update users for inbounds: %v", err)
 				}
+			}
+			ids, accessErr := changedEndpointAccess(tx, before)
+			if accessErr != nil {
+				err = accessErr
+				return nil, err
+			}
+			if len(ids) > 0 {
+				restartCore, err = s.EndpointService.RestartEndpoints(tx, ids)
 			}
 		}
 	case "tls":

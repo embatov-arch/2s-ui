@@ -19,6 +19,7 @@ func NewDepleteJob() *DepleteJob {
 func (s *DepleteJob) Run() {
 	var enableChanged []string
 	var err error
+	var endpointRestart bool
 	// Held so that a restart cannot fall between the two: one that read its
 	// config before the commit would come up with the depleted clients still
 	// enabled, and the hot update below would have skipped the core.
@@ -30,15 +31,30 @@ func (s *DepleteJob) Run() {
 		}
 		var inboundIds []uint
 		inboundIds, enableChanged, err = s.ClientService.DepleteClients()
-		if err != nil || len(inboundIds) == 0 {
+		if err != nil {
 			return
 		}
 		// UpdateInboundsUsers already filters to node_id IS NULL — only local
 		// inbounds are touched here.
-		if err := s.InboundService.UpdateInboundsUsers(database.GetDB(), inboundIds); err != nil {
-			logger.Error("unable to update inbound users: ", err)
+		if len(inboundIds) > 0 {
+			if err := s.InboundService.UpdateInboundsUsers(database.GetDB(), inboundIds); err != nil {
+				logger.Error("unable to update inbound users: ", err)
+			}
+		}
+		if len(enableChanged) > 0 {
+			var accessErr error
+			endpointRestart, accessErr = (&service.EndpointService{}).RefreshManagedAccess(database.GetDB())
+			if accessErr != nil {
+				logger.Error("unable to update endpoint access: ", accessErr)
+				endpointRestart = true
+			}
 		}
 	})
+	if endpointRestart {
+		if restartErr := (&service.ConfigService{}).RestartCore(); restartErr != nil {
+			logger.Error("endpoint access restart: ", restartErr)
+		}
+	}
 	if err != nil {
 		logger.Warning("Disable depleted users failed: ", err)
 		return
