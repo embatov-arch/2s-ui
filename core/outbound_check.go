@@ -34,6 +34,9 @@ func (c *Core) CheckOutbound(tag string, link string) (result CheckOutboundResul
 	ctx, cancel := context.WithTimeout(box.ctx, checkTimeout)
 	defer cancel()
 
+	if link == "" {
+		link = "https://ya.ru/"
+	}
 	delay, err := urltest.URLTest(ctx, link, ob)
 	if err != nil {
 		result.Error = err.Error()

@@ -14,7 +14,7 @@
         class="input mono"
         dir="ltr"
         spellcheck="false"
-        placeholder="https://www.gstatic.com/generate_204"
+        placeholder="https://ya.ru/"
         :disabled="!testUrlEnabled"
       />
       <div v-if="invalid" class="note" style="color: var(--rose);">{{ $t('out.testUrlInvalid') }}</div>
