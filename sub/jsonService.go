@@ -119,6 +119,12 @@ func (j *JsonService) GetJson(subId string, format string) (*string, []string, e
 		return nil, nil, err
 	}
 
+	for _, out := range *outbounds {
+		if out["type"] == "urltest" {
+			out["url"] = "https://ya.ru/"
+		}
+	}
+
 	jsonConfig["outbounds"] = outbounds
 	if len(endpoints) > 0 {
 		ordinary := make([]map[string]interface{}, 0, len(*outbounds))

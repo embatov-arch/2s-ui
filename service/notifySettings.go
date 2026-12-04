@@ -198,7 +198,7 @@ func (s *SettingService) GetNotifyReportSpec() string {
 // URL-tests an empty string and reports every outbound as broken.
 func (s *SettingService) GetNotifyOutboundUrl() string {
 	url := strings.TrimSpace(s.notifySettings()["notifyOutboundUrl"])
-	if url == "" {
+	if url == "" || url == "https://www.gstatic.com/generate_204" {
 		url = defaultValueMap["notifyOutboundUrl"]
 	}
 	return url

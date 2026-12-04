@@ -698,6 +698,11 @@ func buildProxyGroups(output map[string]interface{}, proxyTags []string, noDefGr
 	}
 	// noDefGrp leaves defaultGroups nil, so this is the custom groups alone.
 	proxyGroups := mergeProxyGroups(defaultGroups, customGroups)
+	for _, group := range proxyGroups {
+		if group["type"] == "url-test" {
+			group["url"] = "https://ya.ru/"
+		}
+	}
 
 	if len(proxyGroups) > 0 || !noDefGrp {
 		resolveProxyGroupTags(proxyGroups, proxyTags, sprtAll)

@@ -849,8 +849,8 @@ export default {
     testUrl: "URL проверки",
     testUrlCustom: "Свой URL проверки",
     testUrlInvalid: "Нужен URL http(s)",
-    testUrlHint: "Хранится в этом браузере; используется проверкой задержки на страницах исходящих и Endpoints. Выключено — URL sing-box по умолчанию.",
-    testUrlDefault: "URL проверки sing-box по умолчанию",
+    testUrlHint: "Хранится в этом браузере; используется проверкой задержки на страницах исходящих и Endpoints. Выключено — URL ya.ru по умолчанию.",
+    testUrlDefault: "URL проверки ya.ru по умолчанию",
   },
   rule: {
     add: "Добавить правило",

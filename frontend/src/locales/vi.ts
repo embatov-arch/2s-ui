@@ -780,8 +780,8 @@ export default {
     testUrl: "URL kiểm tra",
     testUrlCustom: "URL kiểm tra tùy chỉnh",
     testUrlInvalid: "Phải là URL http(s)",
-    testUrlHint: "Chỉ lưu trong trình duyệt này; dùng cho kiểm tra độ trễ ở Outbounds và Endpoints. Tắt thì dùng mặc định của sing-box.",
-    testUrlDefault: "URL kiểm tra mặc định của sing-box",
+    testUrlHint: "Chỉ lưu trong trình duyệt này; dùng cho kiểm tra độ trễ ở Outbounds và Endpoints. Tắt thì dùng mặc định của ya.ru.",
+    testUrlDefault: "URL kiểm tra mặc định của ya.ru",
   },
   rule: {
     add: "Thêm Quy tắc",

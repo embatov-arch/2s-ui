@@ -780,8 +780,8 @@ export default {
     testUrl: "آدرس تست",
     testUrlCustom: "آدرس تست دلخواه",
     testUrlInvalid: "باید یک آدرس http(s) باشد",
-    testUrlHint: "فقط در همین مرورگر ذخیره می‌شود و برای تست تأخیر خروجی‌ها و Endpointها استفاده می‌شود. خاموش یعنی پیش‌فرض sing-box.",
-    testUrlDefault: "آدرس تست پیش‌فرض sing-box",
+    testUrlHint: "فقط در همین مرورگر ذخیره می‌شود و برای تست تأخیر خروجی‌ها و Endpointها استفاده می‌شود. خاموش یعنی پیش‌فرض ya.ru.",
+    testUrlDefault: "آدرس تست پیش‌فرض ya.ru",
   },
   rule: {
     add: "ایجاد قانون",

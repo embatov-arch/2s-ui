@@ -780,8 +780,8 @@ export default {
     testUrl: "測試 URL",
     testUrlCustom: "自訂測試 URL",
     testUrlInvalid: "必須是 http(s) URL",
-    testUrlHint: "只儲存在本瀏覽器，用於出站和端點頁面的延遲測試；關閉時使用 sing-box 預設位址。",
-    testUrlDefault: "sing-box 預設測試位址",
+    testUrlHint: "只儲存在本瀏覽器，用於出站和端點頁面的延遲測試；關閉時使用 ya.ru 預設位址。",
+    testUrlDefault: "ya.ru 預設測試位址",
   },
   rule: {
     add: "添加規則",

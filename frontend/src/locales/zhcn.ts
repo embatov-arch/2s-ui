@@ -780,8 +780,8 @@ export default {
     testUrl: "测试 URL",
     testUrlCustom: "自定义测试 URL",
     testUrlInvalid: "必须是 http(s) URL",
-    testUrlHint: "只保存在本浏览器，用于出站和端点页面的延迟测试；关闭时使用 sing-box 默认地址。",
-    testUrlDefault: "sing-box 默认测试地址",
+    testUrlHint: "只保存在本浏览器，用于出站和端点页面的延迟测试；关闭时使用 ya.ru 默认地址。",
+    testUrlDefault: "ya.ru 默认测试地址",
   },
   rule: {
     add: "添加规则",

@@ -854,8 +854,8 @@ export default {
     testUrl: "Test URL",
     testUrlCustom: "Custom test URL",
     testUrlInvalid: "Must be an http(s) URL",
-    testUrlHint: "Saved in this browser; used by delay tests on Outbounds and Endpoints. Off uses sing-box's default.",
-    testUrlDefault: "sing-box's default test URL",
+    testUrlHint: "Saved in this browser; used by delay tests on Outbounds and Endpoints. Off uses ya.ru's default.",
+    testUrlDefault: "ya.ru's default test URL",
   },
   rule: {
     add: "Add Rule",
