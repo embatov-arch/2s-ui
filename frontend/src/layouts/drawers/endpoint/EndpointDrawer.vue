@@ -147,13 +147,6 @@ const activeSchema = computed<Schema | undefined>(() => {
   return options.length === 1 ? options[0] : { oneOf: options }
 })
 
-const nativeHasTLS = computed(() => {
-  if (!nativeSchema.value) return false
-  return (nativeTypes.value[endpoint.value.type] ?? []).some(
-    node => !!resolve(nativeSchema.value!, node).properties?.tls
-  )
-})
-
 function nativeTags(items: any): string[] {
   return Array.isArray(items)
     ? items.flatMap(item =>

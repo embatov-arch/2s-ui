@@ -68,31 +68,6 @@
           <Multiplex v-if="muxAvailable" direction="in" :data="inbound" />
         </template>
 
-        <template v-else-if="specialInbound">
-          <Listen
-            :data="inbound"
-            :in-tags="inTags"
-            :proxy-protocol="proxyProtocolOffered"
-          />
-          <Shadowsocks
-            v-if="inbound.type === 'shadowsocks'"
-            :data="inbound"
-          />
-          <ShadowTls
-            v-if="inbound.type === 'shadowtls'"
-            :data="inbound"
-          />
-          <Snell
-            v-if="inbound.type === 'snell'"
-            direction="in"
-            :data="inbound"
-          />
-          <Multiplex
-            v-if="muxAvailable"
-            direction="in"
-            :data="inbound"
-          />
-        </template>
 
         <template v-else>
           <p v-if="nativeLoading">
@@ -346,10 +321,6 @@ const nativeCatalog = computed<Record<string, Schema[]>>(() =>
 
 const handForm = computed(() =>
   ([...proxyTypes, ...localTypes] as string[]).includes(inbound.value.type)
-)
-
-const specialInbound = computed(() =>
-  ['shadowsocks', 'shadowtls', 'snell'].includes(inbound.value.type)
 )
 
 const nativeActive = computed<Schema | undefined>(() => {
@@ -686,7 +657,7 @@ const add_addr = () => {
 
 const saveChanges = async () => {
   if (!props.visible || loading.value) return
-  if (!handForm.value && !specialInbound.value && (
+  if (!handForm.value && (
     nativeLoading.value ||
     !nativeInboundSchema.value ||
     !nativeActive.value

@@ -89,7 +89,6 @@ const router = createRouter({
   routes,
 })
 
-const DEFAULT_TITLE = '2S-UI'
 let loadLive: LiveSub | null = null
 
 // Chunk names carry a content hash and build.sh wipes web/html before copying, so

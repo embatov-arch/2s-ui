@@ -10,6 +10,7 @@
       </main>
     </div>
     <UpdateModal
+      v-if="ver.updateOpen"
       :visible="ver.updateOpen"
       :current="ver.appVersion"
       :target="ver.newVersion ?? ''"
@@ -21,7 +22,8 @@
 <script lang="ts" setup>
 import Sidebar from './Sidebar.vue'
 import Topbar from './Topbar.vue'
-import UpdateModal from '../drawers/UpdateModal.vue'
+import { defineAsyncComponent } from 'vue'
+const UpdateModal = defineAsyncComponent(() => import('../drawers/UpdateModal.vue'))
 import VersionStore from '@/store/modules/version'
 
 const ver = VersionStore()

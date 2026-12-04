@@ -18,7 +18,7 @@ import '@/styles/tokens.css'
 import '@/styles/app.css'
 
 // Composables
-import { createApp, ref } from 'vue'
+import { createApp, ref, defineAsyncComponent } from 'vue'
 
 // Components
 import App from './App.vue'
@@ -31,8 +31,8 @@ import store from './store'
 import AppStore from '@/store/modules/app'
 
 // Locale
-import { i18n } from '@/locales'
-import Vue3PersianDatetimePicker from 'vue3-persian-datetime-picker'
+import { i18n, initLocale } from '@/locales'
+const DatePicker = defineAsyncComponent(() => import('vue3-persian-datetime-picker').then(m => m.default))
 
 // Notivue
 import { createNotivue } from 'notivue'
@@ -55,14 +55,17 @@ const loading = ref(false)
 const app = createApp(App)
 app.provide('loading', loading)
 
-app
-  .use(router)
-  .use(store)
-  .use(i18n)
-  .use(notivue)
-  .component('DatePicker', Vue3PersianDatetimePicker)
+async function mountApp() {
+  await initLocale()
+  app
+    .use(router)
+    .use(store)
+    .use(i18n)
+    .use(notivue)
+    .component('DatePicker', DatePicker)
 
-// apply persisted theme / RTL direction (needs pinia + i18n installed)
-AppStore().init()
-
-app.mount('#app')
+  // Apply persisted theme and RTL direction before the first paint.
+  AppStore().init()
+  app.mount('#app')
+}
+void mountApp()

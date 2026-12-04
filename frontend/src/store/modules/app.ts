@@ -1,11 +1,12 @@
 import { defineStore } from 'pinia'
-import { i18n, intlLocale } from '@/locales'
+import { i18n, intlLocale, ensureLocale } from '@/locales'
 
 export type Theme = 'dark' | 'light' | 'system'
 export type ResolvedTheme = 'dark' | 'light'
 
 const THEME_KEY = '2sui-theme'
 const RTL_LOCALES = new Set(['fa'])
+let localeRequest = 0
 
 const darkMedia = window.matchMedia('(prefers-color-scheme: dark)')
 
@@ -57,7 +58,9 @@ const AppStore = defineStore('App', {
       const order: Theme[] = ['light', 'dark', 'system']
       this.setTheme(order[(order.indexOf(this.theme) + 1) % order.length])
     },
-    setLocale(l: string) {
+    async setLocale(l: string) {
+      const request = ++localeRequest
+      if (!await ensureLocale(l) || request !== localeRequest) return
       i18n.global.locale.value = l as any
       localStorage.setItem('locale', l)
       applyLang()

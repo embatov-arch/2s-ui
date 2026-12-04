@@ -12,6 +12,7 @@ import (
 	"os"
 	"runtime"
 	"runtime/debug"
+	"runtime/metrics"
 	"strconv"
 	"strings"
 	"time"
@@ -187,9 +188,15 @@ var singboxVersion = func() string {
 	return ""
 }()
 
+// readMemoryMetric avoids collecting an entire runtime.MemStats for one number.
+func readMemoryMetric(name string) uint64 {
+	samples := []metrics.Sample{{Name: name}}
+	metrics.Read(samples)
+	return samples[0].Value.Uint64()
+}
+
 func (s *ServerService) GetSingboxInfo() map[string]interface{} {
-	var rtm runtime.MemStats
-	runtime.ReadMemStats(&rtm)
+	alloc := readMemoryMetric("/memory/classes/heap/objects:bytes")
 	// One GetInstance, then a nil check. Reading IsRunning and dereferencing
 	// GetInstance separately let a stop land in between, and Box.Uptime reads
 	// a field without a nil receiver guard -- so the panel's own status poll,
@@ -210,7 +217,7 @@ func (s *ServerService) GetSingboxInfo() map[string]interface{} {
 		"version":     singboxVersion,
 		"stats": map[string]interface{}{
 			"NumGoroutine": uint32(runtime.NumGoroutine()),
-			"Alloc":        rtm.Alloc,
+			"Alloc":        alloc,
 			"Uptime":       uptime,
 		},
 	}
@@ -218,10 +225,7 @@ func (s *ServerService) GetSingboxInfo() map[string]interface{} {
 
 func (s *ServerService) GetSystemInfo() map[string]interface{} {
 	info := make(map[string]interface{}, 0)
-	var rtm runtime.MemStats
-	runtime.ReadMemStats(&rtm)
-
-	info["appMem"] = rtm.Sys
+	info["appMem"] = readMemoryMetric("/memory/classes/total:bytes")
 	info["appThreads"] = uint32(runtime.NumGoroutine())
 	cpuInfo, err := cpu.Info()
 	if err == nil {
@@ -288,7 +292,7 @@ func (s *ServerService) GenKeypair(keyType string, options string) ([]string, er
 // generateECHKeyPair refuses a public name that is not a domain rather than
 // generating a config no client would use: Go's TLS client (pickECHConfig)
 // skips any ECH config whose public_name fails this same check, and the drawers
-// used to send the literal string '' when the server name was empty.
+// used to send the literal string ” when the server name was empty.
 func (s *ServerService) generateECHKeyPair(serverName string) ([]string, error) {
 	// A pasted name often carries a stray space, which no domain contains.
 	serverName = strings.TrimSpace(serverName)

@@ -193,7 +193,7 @@ const Data = defineStore('Data', {
       const postData = {
         object: object,
         action: action,
-        data: JSON.stringify(data, null, 2),
+        data: JSON.stringify(data),
         initUsers: initUsers?.join(',') ?? undefined
       }
       const msg = await HttpUtils.post('api/save', postData)
