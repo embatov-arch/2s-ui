@@ -16,6 +16,7 @@ on:
     branches:
       - main
       - personal/main
+      - refactor/ui-native-look
 
 concurrency:
   group: ci-${{ github.ref }}
