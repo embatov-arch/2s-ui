@@ -66,7 +66,6 @@ func NewInbound(ctx context.Context, router adapter.Router, logger log.ContextLo
 		router:  uot.NewRouter(router, logger),
 		logger:  logger,
 	}
-
 	inbound.router = withUserSessions(inbound.router)
 
 	if options.TLS != nil && options.TLS.Enabled {
