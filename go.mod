@@ -3,7 +3,6 @@ module github.com/shenaba/2s-ui
 go 1.27.4
 
 require (
-	github.com/anytls/sing-anytls v0.0.13
 	github.com/caddyserver/certmagic v0.25.6
 	github.com/coder/websocket v1.8.15
 	github.com/enfein/mieru/v3 v3.40.0
@@ -19,6 +18,7 @@ require (
 	github.com/robfig/cron/v3 v3.0.1
 	github.com/sagernet/quic-go v0.66.0-sing-box-mod.1
 	github.com/sagernet/sing v0.9.7-0.20261127131308-bbcd8ecc42a3
+	github.com/sagernet/sing-anytls v0.0.0-20261124060518-f3865241cc12
 	github.com/sagernet/sing-box v1.15.0-alpha.15
 	github.com/sagernet/sing-mux v0.3.10-0.20261125130604-6c5b46f55eeb
 	github.com/sagernet/sing-quic v0.7.2-0.20261126024618-6fa4bb84d0bd
@@ -175,7 +175,6 @@ require (
 	github.com/sagernet/gvisor v0.0.0-20260727.0-sing-box-mod.1 // indirect
 	github.com/sagernet/netlink v0.0.0-20261125120807-b006b90aa077 // indirect
 	github.com/sagernet/nftables v0.3.0-mod.4.0.20261114074246-0b310c3e010b // indirect
-	github.com/sagernet/sing-anytls v0.0.0-20261124060518-f3865241cc12 // indirect
 	github.com/sagernet/sing-cloudflared v0.1.4-0.20261125132439-71e2e5ed8ed0 // indirect
 	github.com/sagernet/sing-openconnect v0.1.1-0.20261126032024-f641df2c35c6 // indirect
 	github.com/sagernet/sing-openvpn v0.1.1-0.20261125120933-494cce526aab // indirect

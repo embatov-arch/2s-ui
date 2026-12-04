@@ -243,13 +243,14 @@ fi
 # against core/transport, carry over whatever matters, then update the sum.
 transport_sha256() {
   case "$1" in
+    common/badhttp/badhttp.go) echo fd47f4475f136edf046dbbd40fb0e99d18cac08eaec4f79a0811ad139ba289ea ;;
     transport/v2ray/transport.go) echo 3ff90cfde30a7b25db84174f61715c54b1a6f1242ac823469e877c655a971189 ;;
     transport/v2ray/grpc.go) echo e3dd0de0fa2ed3cb2d7f15d63a9b5e83da1447d06620c9131dd01d32217c26a6 ;;
     transport/v2ray/grpc_lite.go) echo f22bfbf382628e98d4cdfcbc1da44334e4c60431cab02aba05512f3a0ce13a58 ;;
-    transport/v2raywebsocket/server.go) echo 8d2e6f59b28c095fe2e9de0cb61b69f6b1a28bc0f0e00a3b055c198da6b4e1cd ;;
-    transport/v2rayhttp/server.go) echo 3d1e7f7ed90dcc488e7c2b31fd19adc08f6b60062d40e5f24693bc5463072b9d ;;
-    transport/v2rayhttpupgrade/server.go) echo db30a71f1f6d5ba3553ba8d603d6be673c8ba355c9e660c0730dcd0aa6bded95 ;;
-    transport/v2raygrpclite/server.go) echo ecc97d0761309f544b0e6bc9aaad6a7f7e1026d245e6071bff737dcf3be145e0 ;;
+    transport/v2raywebsocket/server.go) echo ac61f167883730dbd5bd5b32d7b03b7e966ec678d0c900f27ad2807de278fcae ;;
+    transport/v2rayhttp/server.go) echo bab435e25cf59a33ca0d7f500ef9df20fd260d005d089e98c4b1ff6631ea8887 ;;
+    transport/v2rayhttpupgrade/server.go) echo c1c87f0885f0165ab6e374a72d42b22f8ea6223e399752fe6710eacea72edc87 ;;
+    transport/v2raygrpclite/server.go) echo f4530ed1bd64156e57555f9d0d7194773b22ec204f50c95636973e1ade38ffde ;;
     transport/v2raygrpc/server.go) echo 56c006e3543faca3a5fc597ec0de1b107e366b7cc797e03c0440c2401772238e ;;
   esac
 }
@@ -259,7 +260,7 @@ transport_status=0
 for name in transport/v2ray/transport.go transport/v2ray/grpc.go transport/v2ray/grpc_lite.go \
             transport/v2raywebsocket/server.go transport/v2rayhttp/server.go \
             transport/v2rayhttpupgrade/server.go transport/v2raygrpclite/server.go \
-            transport/v2raygrpc/server.go; do
+            transport/v2raygrpc/server.go common/badhttp/badhttp.go; do
   upstream_file="$MODDIR/$name"
   if [ ! -f "$upstream_file" ]; then
     echo "  $name: FAIL - gone from sing-box $VERSION"

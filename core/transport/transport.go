@@ -65,7 +65,7 @@ const ForwardedHeader = "X-Forwarded-For"
 func FromRequest(request *http.Request, resolve Resolver) M.Socksaddr {
 	forwarded := request.Header.Values(ForwardedHeader)
 	request.Header.Del(ForwardedHeader)
-	return resolve(M.ParseSocksaddr(request.RemoteAddr), forwarded)
+	return resolve(M.ParseSocksaddr(request.RemoteAddr).Unwrap(), forwarded)
 }
 
 // NewServer is v2ray.NewServerTransport, with the client of every HTTP

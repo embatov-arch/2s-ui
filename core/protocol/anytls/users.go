@@ -12,8 +12,6 @@ import (
 	"github.com/sagernet/sing/common"
 	M "github.com/sagernet/sing/common/metadata"
 	N "github.com/sagernet/sing/common/network"
-
-	anytls "github.com/anytls/sing-anytls"
 )
 
 // UpdateUsers swaps the user table of a running inbound, and cuts the sessions
@@ -21,9 +19,13 @@ import (
 // decides who may open a *new* session, while an anytls client that
 // authenticated before the change keeps opening streams on the one it has.
 func (h *Inbound) UpdateUsers(users []option.AnyTLSUser) error {
-	h.service.UpdateUsers(common.Map(users, func(it option.AnyTLSUser) anytls.User {
-		return (anytls.User)(it)
-	}))
+	err := h.service.UpdateUsers(
+		common.Map(users, func(it option.AnyTLSUser) string { return it.Name }),
+		common.Map(users, func(it option.AnyTLSUser) string { return it.Password }),
+	)
+	if err != nil {
+		return err
+	}
 	// Unclosable is deliberately not checked: newSessionConnection registers
 	// the transport of every anytls session, so a removed user's session is
 	// always cut outright and never costs the inbound a rebuild. The only thing
