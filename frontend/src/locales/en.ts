@@ -973,6 +973,7 @@ export default {
     },
   },
   tls: {
+    curvePreferences: "Key Exchange Mechanisms",
     enable: "Enable TLS",
     sniRequired: "Set the SNI first: the certificate is generated for that name.",
     usePath: "Use Path",

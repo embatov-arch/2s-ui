@@ -13,13 +13,13 @@
           <div v-if="mode != 'client'" class="pop-item"><SwitchLabel v-model="optionIPV4" :label="$t('dial.bindIp4')" /></div>
           <div v-if="mode != 'client'" class="pop-item"><SwitchLabel v-model="optionIPV6" :label="$t('dial.bindIp6')" /></div>
           <div v-if="mode != 'client'" class="pop-item"><SwitchLabel v-model="optionBindNoPort" :label="$t('dial.bindNoPort')" /></div>
-          <div v-if="mode != 'client'" class="pop-item"><SwitchLabel v-model="optionRM" label="Routing Mark" /></div>
+          <div v-if="!protocolEditor && mode != 'client'" class="pop-item"><SwitchLabel v-model="optionRM" label="Routing Mark" /></div>
           <div v-if="mode != 'client'" class="pop-item"><SwitchLabel v-model="optionRA" :label="$t('dial.reuseAddr')" /></div>
           <div class="pop-item"><SwitchLabel v-model="optionTCP" :label="$t('listen.tcpOptions')" /></div>
           <div class="pop-item"><SwitchLabel v-model="optionUDP" :label="$t('listen.udpOptions')" /></div>
           <div class="pop-item"><SwitchLabel v-model="optionCT" :label="$t('dial.connTimeout')" /></div>
           <div class="pop-item"><SwitchLabel v-model="optionTcpKeepAlive" :label="$t('dial.tcpKeepAlive')" /></div>
-          <div v-if="mode != 'client'" class="pop-item"><SwitchLabel v-model="optionDR" :label="$t('dial.domainResolver')" /></div>
+          <div v-if="!protocolEditor && mode != 'client'" class="pop-item"><SwitchLabel v-model="optionDR" :label="$t('dial.domainResolver')" /></div>
         </div>
       </Pop>
     </div>
@@ -39,13 +39,13 @@
       <Field v-if="optionIPV6" :label="$t('dial.bindIp6')">
         <input class="input mono" v-model="dial.inet6_bind_address" />
       </Field>
-      <Field v-if="optionRM" label="Linux Routing Mark">
+      <Field v-if="!protocolEditor && optionRM" label="Linux Routing Mark">
         <input class="input mono" type="number" min="0" v-model.number="routingMark" />
       </Field>
       <Field v-if="optionCT" :label="$t('dial.connTimeout') + ' (' + $t('date.s') + ')'">
         <input class="input mono" type="number" min="1" v-model.number="connectTimeout" />
       </Field>
-      <Field v-if="optionDR" :label="$t('dial.domainResolver')">
+      <Field v-if="!protocolEditor && optionDR" :label="$t('dial.domainResolver')">
         <Select v-model="dial.domain_resolver">
           <option v-for="tag in dnsTags" :key="tag" :value="tag">{{ tag }}</option>
         </Select>
@@ -81,7 +81,7 @@
 
 <script lang="ts" setup>
 import Select from '@/components/ui/Select.vue'
-import { computed } from 'vue'
+import { computed, inject } from 'vue'
 import Data from '@/store/modules/data'
 import Field from '@/components/ui/Field.vue'
 import Btn from '@/components/ui/Btn.vue'
@@ -100,6 +100,7 @@ import { optionField, valueField } from '@/plugins/formField'
 // detour toggle shows only when there is one to pick, or one to take back.
 const props = defineProps<{ dial: any; mode?: string; detourTags?: string[] }>()
 
+const protocolEditor = inject<boolean>('protocol-editor', false)
 const d = () => props.dial
 
 const outTags = computed(() => props.detourTags ?? Data().outboundTags)

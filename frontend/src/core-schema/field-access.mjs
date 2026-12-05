@@ -19,6 +19,16 @@ function finite(root,s) {
   }
   return undefined
 }
+function listFinite(root,s) {
+  const n=dereference(root,s)
+  if (!object(n)) return undefined
+  if (n.type==='array' && n.items) return finite(root,n.items)
+  for (const key of ['oneOf','anyOf']) if (Array.isArray(n[key])) {
+    const parts=n[key].map(x=>listFinite(root,x))
+    if (parts.every(Array.isArray)) return [...new Set(parts.flat())]
+  }
+  return finite(root,n)
+}
 function mapFields(tree) { return new Map(tree.fields.map(f=>[decode(f.path.slice(f.path.lastIndexOf('/')+1)),f])) }
 export function fieldAccess(root, config, node=root) {
   const value=object(config)?config:{}
@@ -62,5 +72,11 @@ export function fieldAccess(root, config, node=root) {
     const c=scope(key)?.choices('type')
     return (c??[]).filter(v=>typeof v==='string')
   }
-  return {has,choices,values,options,scope,types,fields}
+  function listChoices(key) {
+    const field=fields.get(key)
+    if (!field) return undefined
+    const values=listFinite(root,field.schema)
+    return values?.every(v=>typeof v==='string') ? values : undefined
+  }
+  return {has,choices,values,options,scope,types,fields,listChoices}
 }

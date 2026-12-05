@@ -44,6 +44,7 @@
 </template>
 
 <script lang="ts" setup>
+import { provide as provideProtocolEditor } from 'vue'
 import Select from '@/components/ui/Select.vue'
 import { computed, ref, watch } from 'vue'
 import Data from '@/store/modules/data'
@@ -60,6 +61,8 @@ import TailscaleVue from '@/components/forms/out/protocols/Tailscale.vue'
 import OpenConnect from '@/components/forms/out/protocols/OpenConnect.vue'
 import OpenVpn from '@/components/forms/out/protocols/OpenVpn.vue'
 import EndpointTls from '@/components/forms/out/tls/EndpointTls.vue'
+
+provideProtocolEditor('protocol-editor', true)
 
 const props = defineProps<{
   visible: boolean

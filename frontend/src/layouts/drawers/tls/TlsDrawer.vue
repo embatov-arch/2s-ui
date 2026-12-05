@@ -186,6 +186,17 @@
       </Field>
     </template>
 
+    <template v-if="tlsType == 0">
+      <Field v-if="serverCurves.length && optionServerCurves" :label="$t('tls.curvePreferences') + ' · ' + $t('ui.serverSide')">
+        <MultiPick v-model="serverCurveValue" :options="serverCurves" />
+      </Field>
+      <Field v-if="clientCurves.length && optionClientCurves" :label="$t('tls.curvePreferences') + ' · ' + $t('ui.clientSide')">
+        <MultiPick v-model="clientCurveValue" :options="clientCurves" />
+      </Field>
+      <Field v-if="clientHas('fragment_fallback_delay') && fragmentEnabled" :label="$t('tls.fragmentDelay')">
+        <input class="input mono" placeholder="500ms" v-model="fragmentDelay" />
+      </Field>
+    </template>
     <!-- shared extras (store / kernel TLS / uTLS fingerprint) -->
     <div v-if="optionStore || optionKtls" class="grid2">
       <Field v-if="serverHas('store') && optionStore" :label="$t('tls.store')">
@@ -194,9 +205,11 @@
         </Select>
       </Field>
     </div>
-    <div v-if="(serverHas('kernel_tx') || serverHas('kernel_rx')) && optionKtls" style="display: flex; gap: 20px; flex-wrap: wrap; margin-bottom: 14px;">
+    <div v-if="(serverHas('kernel_tx') || serverHas('kernel_rx') || clientHas('kernel_tx') || clientHas('kernel_rx')) && optionKtls" style="display: flex; gap: 20px; flex-wrap: wrap; margin-bottom: 14px;">
       <SwitchLabel v-if="serverHas('kernel_tx')" v-model="kernelTx" :label="$t('tls.ktls') + ' ' + $t('tls.kernelTx')" />
       <SwitchLabel v-if="serverHas('kernel_rx')" v-model="kernelRx" :label="$t('tls.ktls') + ' ' + $t('tls.kernelRx')" />
+      <SwitchLabel v-if="clientHas('kernel_tx')" v-model="clientKernelTx" :label="$t('tls.ktls') + ' ' + $t('tls.kernelTx') + ' · ' + $t('ui.clientSide')" />
+      <SwitchLabel v-if="clientHas('kernel_rx')" v-model="clientKernelRx" :label="$t('tls.ktls') + ' ' + $t('tls.kernelRx') + ' · ' + $t('ui.clientSide')" />
     </div>
     <div class="grid2">
       <Field v-if="serverHas('handshake_timeout')" :label="$t('tls.handshakeTimeout')">
@@ -243,7 +256,11 @@
             <div v-if="serverHas('cipher_suites')" class="pop-item"><SwitchLabel v-model="optionCS" :label="$t('tls.cs')" /></div>
             <div v-if="clientHas('utls')" class="pop-item"><SwitchLabel v-model="optionFP" label="UTLS" /></div>
             <div v-if="serverHas('store')" class="pop-item"><SwitchLabel v-model="optionStore" :label="$t('tls.store')" /></div>
-            <div v-if="serverHas('kernel_tx') || serverHas('kernel_rx')" class="pop-item"><SwitchLabel v-model="optionKtls" :label="$t('tls.ktls')" /></div>
+            <div v-if="serverCurves.length" class="pop-item"><SwitchLabel v-model="optionServerCurves" :label="$t('tls.curvePreferences') + ' · ' + $t('ui.serverSide')" /></div>
+            <div v-if="clientCurves.length" class="pop-item"><SwitchLabel v-model="optionClientCurves" :label="$t('tls.curvePreferences') + ' · ' + $t('ui.clientSide')" /></div>
+            <div v-if="clientHas('fragment')" class="pop-item"><SwitchLabel v-model="fragmentEnabled" :label="$t('tls.fragment')" /></div>
+            <div v-if="clientHas('record_fragment')" class="pop-item"><SwitchLabel v-model="recordFragmentEnabled" :label="$t('tls.recordFragment')" /></div>
+            <div v-if="serverHas('kernel_tx') || serverHas('kernel_rx') || clientHas('kernel_tx') || clientHas('kernel_rx')" class="pop-item"><SwitchLabel v-model="optionKtls" :label="$t('tls.ktls')" /></div>
             <div v-if="serverHas('client_authentication')" class="pop-item"><SwitchLabel v-model="optionClientAuth" :label="$t('tls.clientAuth')" /></div>
             <div class="pop-item"><SwitchLabel v-model="optionEndpointTls" :label="$t('tls.endpoint')" /></div>
           </template>
@@ -272,15 +289,19 @@
     <!-- ===================== ECH ===================== -->
     <MSwitchRow v-if="serverHas('ech') && clientHas('ech')" v-model="echEnabled" :label="$t('ui.echTitle')" :desc="$t('ui.echDesc')" />
     <Ech v-if="serverHas('ech') && clientHas('ech')" :iTls="inTls" :oTls="outTls" :server-fields="serverAccess?.scope('ech')" :client-fields="clientAccess?.scope('ech')" />
-    <details v-for="group in extraGroups" :key="group.side" style="margin-bottom: 15px;">
-      <summary>{{ $t('coreSchema.additional') }} · {{ $t(group.side === 'server' ? 'ui.serverSide' : 'ui.clientSide') }}</summary>
-      <CoreExtraField v-for="item in group.fields" :key="group.side + item.path" :data="item.data" :field="item" @dirty="setExtraDirty(group.side + item.path, $event)" />
+    <details v-if="extraGroups.length" style="margin-bottom: 15px;">
+      <summary>{{ $t('coreSchema.additional') }}</summary>
+      <div v-for="group in extraGroups" :key="group.side" style="margin-top: 12px;">
+        <SectionLabel style="margin-bottom: 8px;">{{ $t(group.side === 'server' ? 'ui.serverSide' : 'ui.clientSide') }}</SectionLabel>
+        <CoreExtraField v-for="item in group.fields" :key="group.side + item.path" :data="item.data" :field="item" @dirty="setExtraDirty(group.side + item.path, $event)" />
+      </div>
     </details>
     </template>
   </MDrawer>
 </template>
 
 <script lang="ts" setup>
+import { provide as provideProtocolEditor } from 'vue'
 import Select from '@/components/ui/Select.vue'
 import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -307,6 +328,8 @@ import { fieldAccess, type FieldAccess } from '@/core-schema/field-access.mjs'
 import type { Schema } from '@/core-schema/resolver.mjs'
 import { tlsExtras } from '@/core-schema/tls-design.mjs'
 import CoreExtraField from '@/core-schema/CoreExtraField.vue'
+
+provideProtocolEditor('protocol-editor', true)
 
 const props = defineProps<{
   visible: boolean
@@ -351,6 +374,7 @@ const useClientPath = ref<string | number>(0)
 // an empty client CA sing-box would refuse.
 const showEndpointTls = ref(false)
 const showClientAuth = ref(false)
+const showKtls = ref(false)
 
 const storeItems = [
   { title: 'Mozilla', value: 'mozilla' },
@@ -396,6 +420,7 @@ const updateData = (id: number) => {
     useClientPath.value = client.client_certificate == undefined && client.client_key == undefined ? 0 : 1
     showEndpointTls.value = ENDPOINT_TLS_FIELDS.some((f) => client[f] != undefined)
     showClientAuth.value = server.client_authentication != undefined || server.client_certificate != undefined
+    showKtls.value = [server, client].some(x => (x as any).kernel_tx !== undefined || (x as any).kernel_rx !== undefined)
   } else {
     tlsData.value = <tls>{ id: 0, name: '', server: { enabled: true }, client: {} }
     tlsType.value = 0
@@ -403,6 +428,7 @@ const updateData = (id: number) => {
     useClientPath.value = 0
     showEndpointTls.value = false
     showClientAuth.value = false
+    showKtls.value = false
   }
 }
 
@@ -422,6 +448,7 @@ const changeTlsType = () => {
   }
   showEndpointTls.value = false
   showClientAuth.value = false
+  showKtls.value = false
 }
 
 const saveChanges = async () => {
@@ -742,6 +769,35 @@ const spoofMethod = computed({
   set: (v: string) => { spoofMethodRaw.value = v },
 })
 
+const serverCurves = computed(() => serverAccess.value?.listChoices('curve_preferences') ?? [])
+const clientCurves = computed(() => clientAccess.value?.listChoices('curve_preferences') ?? [])
+const curveValue = (target: {value: any}) => computed<string[]>({
+  get: () => { const v = target.value.curve_preferences; return Array.isArray(v) ? v : typeof v === 'string' ? [v] : [] },
+  set: (v) => { target.value.curve_preferences = v },
+})
+const curveOption = (target: {value: any}, choices: {value: string[]}) => computed({
+  get: () => target.value.curve_preferences !== undefined,
+  set: (v: boolean) => { if (v) target.value.curve_preferences = [...choices.value]; else delete target.value.curve_preferences },
+})
+const serverCurveValue = curveValue(inTls)
+const clientCurveValue = curveValue(outTls)
+const optionServerCurves = curveOption(inTls, serverCurves)
+const optionClientCurves = curveOption(outTls, clientCurves)
+const boolOption = (target: {value: any}, key: string) => computed({
+  get: () => target.value[key] === true,
+  set: (v: boolean) => { if (v) target.value[key] = true; else delete target.value[key] },
+})
+const fragmentDelay = optionalText(outTls, 'fragment_fallback_delay')
+const fragmentEnabled = computed({
+  get: () => outTls.value.fragment === true,
+  set: (v: boolean) => {
+    if (v) outTls.value.fragment = true
+    else { delete outTls.value.fragment; delete outTls.value.fragment_fallback_delay }
+  },
+})
+const recordFragmentEnabled = boolOption(outTls, 'record_fragment')
+const clientKernelTx = boolOption(outTls, 'kernel_tx')
+const clientKernelRx = boolOption(outTls, 'kernel_rx')
 const kernelTx = computed({
   get: () => inTls.value.kernel_tx ?? false,
   set: (v: boolean) => { inTls.value.kernel_tx = v },
@@ -781,14 +837,14 @@ const optionStore = computed({
   set: (v: boolean) => { inTls.value.store = v ? 'mozilla' : undefined },
 })
 const optionKtls = computed({
-  get: (): boolean => inTls.value.kernel_tx != undefined || inTls.value.kernel_rx != undefined,
+  get: (): boolean => showKtls.value,
   set: (v: boolean) => {
-    if (v) {
-      inTls.value.kernel_tx = false
-      inTls.value.kernel_rx = false
-    } else {
+    showKtls.value = v
+    if (!v) {
       delete inTls.value.kernel_tx
       delete inTls.value.kernel_rx
+      delete (outTls.value as any).kernel_tx
+      delete (outTls.value as any).kernel_rx
     }
   },
 })

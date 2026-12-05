@@ -2,6 +2,7 @@
 // widgets already DRAW, not which settings a protocol supports.
 import { describeForm, keys } from './common-design.mjs'
 import { fieldAccess } from './field-access.mjs'
+import { hiddenProtocolFields } from './presentation-policy.mjs'
 const words = s => s.split(' ').filter(Boolean)
 const layouts = {
   direct: 'network override_address override_port',
@@ -59,7 +60,7 @@ export function describeInbound(root, config) {
     for(const part of parts) scope=scope?.scope(part)
     return scope?.choices(name)
   }
-  const extraFields = [...fields].filter(([key])=>!owned.has(key)).map(([key,field])=>({key,field,choices:choicesFor(field,key)}))
+  const extraFields = [...fields].filter(([key])=>!owned.has(key)&&!hiddenProtocolFields.has(key)).map(([key,field])=>({key,field,choices:choicesFor(field,key)}))
   const nestedExtraFields = []
   function collect(path, known, childGroups = {}) {
     const parts = path.split('/')
@@ -72,7 +73,7 @@ export function describeInbound(root, config) {
     const rendered = new Set(words(known))
     for(const child of field.fields){
       const key=decode(child.path.slice(child.path.lastIndexOf('/')+1))
-      if(!rendered.has(key)) nestedExtraFields.push({key,field:child,path:child.path,data,choices:choicesFor(child,path+'/'+key)})
+      if(!rendered.has(key)&&!hiddenProtocolFields.has(key)) nestedExtraFields.push({key,field:child,path:child.path,data,choices:choicesFor(child,path+'/'+key)})
     }
     for(const [key,layout] of Object.entries(childGroups)) collect(path+'/'+key,layout)
   }

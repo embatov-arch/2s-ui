@@ -144,6 +144,7 @@
 </template>
 
 <script lang="ts" setup>
+import { provide as provideProtocolEditor } from 'vue'
 import Select from '@/components/ui/Select.vue'
 import { computed, ref, watch, type Component } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -195,6 +196,8 @@ import AddrVue from '@/components/forms/in/Addr.vue'
 import SwitchLabel from '@/components/ui/SwitchLabel.vue'
 import BarMini from '@/components/charts/BarMini.vue'
 import { HumanReadable } from '@/plugins/utils'
+
+provideProtocolEditor('protocol-editor', true)
 
 const props = defineProps<{
   visible: boolean

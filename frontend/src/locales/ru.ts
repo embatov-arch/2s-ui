@@ -121,7 +121,7 @@ export default {
     node: "Узел",
     tag: "Тег",
     listen: "Прослушивание",
-    dial: "Звонок",
+    dial: "Подключение",
     tls: "TLS",
     multiplex: "Мультиплекс",
     transport: "Транспорт",
@@ -751,7 +751,7 @@ export default {
     tcpKeepAlive: "TCP Keep Alive",
     tcpKeepAliveInterval: "Интервал TCP Keep Alive",
     domainResolver: "Разрешение домена",
-    options: "Параметры вызова",
+    options: "Параметры подключения",
     detourText: "Переадресация на исходящий",
   },
   transport: {
@@ -965,6 +965,7 @@ export default {
     },
   },
   tls: {
+    curvePreferences: "Механизмы обмена ключами",
     enable: "Включить TLS",
     sniRequired: "Сначала укажите SNI: сертификат создаётся для этого имени.",
     usePath: "Использовать путь",

@@ -12,6 +12,8 @@
           <div v-if="coreHas('tcp_fast_open') || coreHas('tcp_multi_path')" class="pop-item"><SwitchLabel v-model="optionTCP" :label="$t('listen.tcpOptions')" /></div>
           <div v-if="coreHas('udp_fragment') || coreHas('udp_timeout')" class="pop-item"><SwitchLabel v-model="optionUDP" :label="$t('listen.udpOptions')" /></div>
           <div v-if="coreHas('disable_tcp_keep_alive') || coreHas('tcp_keep_alive') || coreHas('tcp_keep_alive_interval')" class="pop-item"><SwitchLabel v-model="optionTcpKeepAlive" :label="$t('listen.tcpKeepAlive')" /></div>
+          <div v-if="hasNativeFields && coreHas('bind_interface')" class="pop-item"><SwitchLabel v-model="optionBindInterface" :label="$t('dial.bindIf')" /></div>
+          <div v-if="hasNativeFields && coreHas('reuse_addr')" class="pop-item"><SwitchLabel v-model="reuseListenerAddress" :label="$t('dial.reuseAddr')" /></div>
           <div v-if="proxyProtocol || optionProxyProtocol" class="pop-item"><SwitchLabel v-model="optionProxyProtocol" :label="$t('listen.proxyProtocol')" /></div>
         </div>
       </Pop>
@@ -23,6 +25,9 @@
       </Field>
       <Field v-if="coreHas('listen_port')" :label="$t('in.port')">
         <input class="input mono" type="number" min="1" max="65535" required v-model.number="data.listen_port" />
+      </Field>
+      <Field v-if="hasNativeFields && coreHas('bind_interface') && optionBindInterface" :label="$t('dial.bindIf')">
+        <input class="input mono" v-model="data.bind_interface" required />
       </Field>
       <Field v-if="(optionDetour) && coreHas('detour')" :label="$t('listen.detourText')">
         <Select v-model="data.detour">
@@ -72,19 +77,24 @@ import Pop from '@/components/ui/Pop.vue'
 import SwitchLabel from '@/components/ui/SwitchLabel.vue'
 import SectionLabel from '@/components/ui/SectionLabel.vue'
 import MHint from '@/components/ui/MHint.vue'
-import { valueField } from '@/plugins/formField'
+import { optionField, valueField } from '@/plugins/formField'
 
 // proxyProtocol: whether this inbound can read a PROXY header at all
 // (ProxyProtocolTypes, and not over the QUIC transport). The switch is not
 // offered otherwise -- except to turn it off where it is already on, which
 // the save would refuse.
 const props = defineProps<{ data: any; inTags?: string[]; proxyProtocol?: boolean }>()
-const { coreHas } = useInboundFields(() => props.data)
+const { coreHas, hasNativeFields } = useInboundFields(() => props.data)
 // Ports clients ask for all the time -- the web's, and the ones Cloudflare
 // proxies -- which a PROXY-enabled inbound should leave to its front.
 const CommonPorts = [80, 443, 8080, 8443, 8880, 2052, 2053, 2082, 2083, 2086, 2087, 2095, 2096]
 
 const d = () => props.data
+const optionBindInterface = optionField(d, 'bind_interface', () => '', 'delete')
+const reuseListenerAddress = computed({
+  get: () => props.data.reuse_addr === true,
+  set: (v: boolean) => { if (v) props.data.reuse_addr = true; else delete props.data.reuse_addr },
+})
 
 const udpTimeout = computed({
   get: () => props.data.udp_timeout ? parseInt(props.data.udp_timeout.replace('m', '')) : 5,

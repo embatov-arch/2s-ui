@@ -47,5 +47,5 @@ export function useInboundFields(data: () => any, prefix = '') {
     const types = a.types(name)
     return [...fallback.filter(v => types.includes(v)), ...types.filter(v => !fallback.includes(v))]
   }
-  return { coreHas, coreValues, coreOptions, coreTypes }
+  return { coreHas, coreValues, coreOptions, coreTypes, hasNativeFields: computed(() => !!current.value) }
 }

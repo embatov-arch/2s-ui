@@ -11,7 +11,7 @@ test('native TLS fields rendered once; future fields retained without mutation',
  const data={enabled:true,certificate:'test',future:false,ech:{enabled:true,key:'test'}}
  const before=JSON.stringify(data)
  const a=fieldAccess(schema,data)
- assert.deepEqual(tlsExtras(a,data,'server').map(x=>x.path).sort(),['/curve_preferences','/ech/future_ech','/future'])
+ assert.deepEqual(tlsExtras(a,data,'server').map(x=>x.path).sort(),['/ech/future_ech','/future'])
  assert.equal(JSON.stringify(data),before)
 })
 test('Reality has nested handshake extras without replacing keys or TLS mode',()=>{
@@ -30,6 +30,9 @@ test('native client and server schemas drive TLS editor', {skip:!process.env.COR
  assert.ok(client.choices('spoof_method').includes('wrong-checksum'))
  assert.ok(client.has('engine'))
  assert.ok(!server.has('engine'))
- assert.ok(tlsExtras(server,{},'server').some(x=>x.key==='curve_preferences'))
+ assert.ok(server.listChoices('curve_preferences')?.includes('X25519'))
+ assert.ok(!tlsExtras(server,{},'server').some(x=>x.key==='curve_preferences'))
+ assert.ok(client.listChoices('curve_preferences')?.includes('X25519'))
+ assert.ok(!tlsExtras(client,{},'client').some(x=>['curve_preferences','fragment','fragment_fallback_delay','record_fragment','kernel_tx','kernel_rx'].includes(x.key)))
  assert.ok(tlsExtras(client,{},'client').some(x=>x.key==='engine'))
 })

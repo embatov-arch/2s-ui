@@ -3,7 +3,7 @@
 // protocol support. Only the current core's resolved fields do that.
 import { resolve, catalog } from './resolver.mjs'
 export const keys = {
-  listen: ['listen','listen_port','detour','tcp_fast_open','tcp_multi_path','udp_fragment','udp_timeout','disable_tcp_keep_alive','tcp_keep_alive','tcp_keep_alive_interval'],
+  listen: ['listen','listen_port','bind_interface','reuse_addr','detour','tcp_fast_open','tcp_multi_path','udp_fragment','udp_timeout','disable_tcp_keep_alive','tcp_keep_alive','tcp_keep_alive_interval'],
   network: ['network'],
   quic: ['idle_timeout','keep_alive_period','stream_receive_window','connection_receive_window','max_concurrent_streams','initial_packet_size','disable_path_mtu_discovery'],
   udpNat: ['udp_mapping','udp_filtering','udp_nat_max'],

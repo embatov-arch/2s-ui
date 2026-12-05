@@ -74,6 +74,7 @@
 </template>
 
 <script lang="ts" setup>
+import { provide as provideProtocolEditor } from 'vue'
 import Select from '@/components/ui/Select.vue'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -111,6 +112,8 @@ import Tor from '@/components/forms/out/protocols/Tor.vue'
 import Ssh from '@/components/forms/out/protocols/Ssh.vue'
 import Selector from '@/components/forms/out/protocols/Selector.vue'
 import UrlTest from '@/components/forms/out/protocols/UrlTest.vue'
+
+provideProtocolEditor('protocol-editor', true)
 
 const props = defineProps<{
   visible: boolean
