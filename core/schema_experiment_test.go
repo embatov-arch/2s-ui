@@ -9,7 +9,7 @@ import (
 
 func TestNativeSchemaExperiment(t *testing.T) {
 	c := NewCore()
-	for _, section := range []string{"inbound", "outbound"} {
+	for _, section := range []string{"inbound", "outbound", "tls-server", "tls-client"} {
 		t.Run(section, func(t *testing.T) {
 			data, err := c.NativeSchema(section)
 			if err != nil {
@@ -17,12 +17,13 @@ func TestNativeSchemaExperiment(t *testing.T) {
 			}
 			var root struct {
 				Ref  string                     `json:"$ref"`
+				Properties map[string]json.RawMessage `json:"properties"`
 				Defs map[string]json.RawMessage `json:"$defs"`
 			}
 			if err := json.Unmarshal(data, &root); err != nil {
 				t.Fatal(err)
 			}
-			if root.Ref == "" || len(root.Defs) == 0 {
+			if (root.Ref == "" || len(root.Defs) == 0) && len(root.Properties) == 0 {
 				t.Fatal("missing schema definitions")
 			}
 			if dir := os.Getenv("CORE_SCHEMA_TEST_DIR"); dir != "" {

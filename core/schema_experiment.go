@@ -17,6 +17,10 @@ func (c *Core) NativeSchema(section string) ([]byte, error) {
 		t = reflect.TypeFor[option.Inbound]()
 	case "outbound":
 		t = reflect.TypeFor[option.Outbound]()
+	case "tls-server":
+		t = reflect.TypeFor[option.InboundTLSOptions]()
+	case "tls-client":
+		t = reflect.TypeFor[option.OutboundTLSOptions]()
 	default:
 		return nil, fmt.Errorf("unsupported schema section %q", section)
 	}

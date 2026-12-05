@@ -12,18 +12,18 @@
       </Btn>
     </div>
 
-    <Field v-if="useEchPath == 0" :label="$t('tls.keyPath')">
+    <Field v-if="useEchPath == 0 && serverHas('key_path')" :label="$t('tls.keyPath')">
       <input class="input mono" v-model="ech.key_path" />
     </Field>
-    <Field v-else :label="$t('tls.key')">
+    <Field v-else-if="useEchPath != 0 && serverHas('key')" :label="$t('tls.key')">
       <textarea class="input mono" rows="4" spellcheck="false" v-model="echKeyText"></textarea>
     </Field>
 
-    <Field v-if="oTls.ech" :label="$t('tls.queryServerName')" :hint="hasConfig ? $t('tls.echQueryDisabled') : ''">
+    <Field v-if="oTls.ech && clientHas('query_server_name')" :label="$t('tls.queryServerName')" :hint="hasConfig ? $t('tls.echQueryDisabled') : ''">
       <input class="input mono" v-model="oTls.ech.query_server_name" :disabled="queryLocked" placeholder="ech.example.com" />
     </Field>
 
-    <Field :label="$t('tls.cert')">
+    <Field v-if="clientHas('config')" :label="$t('tls.cert')">
       <textarea class="input mono" rows="4" spellcheck="false" v-model="echConfigText"></textarea>
     </Field>
 
@@ -62,7 +62,10 @@ import Ico from '@/components/ui/Ico.vue'
 import Segmented from '@/components/ui/Segmented.vue'
 import Modal from '@/components/ui/Modal.vue'
 
-const props = defineProps<{ iTls: any; oTls: any }>()
+import type { FieldAccess } from '@/core-schema/field-access.mjs'
+const props = defineProps<{ iTls: any; oTls: any; serverFields?: FieldAccess; clientFields?: FieldAccess }>()
+const serverHas = (key: string) => props.serverFields?.has(key) ?? true
+const clientHas = (key: string) => props.clientFields?.has(key) ?? true
 
 const useEchPath = ref<string | number>(props.iTls?.ech?.key ? 1 : 0)
 const loading = ref(false)

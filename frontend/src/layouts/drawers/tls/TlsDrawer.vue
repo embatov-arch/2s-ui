@@ -7,10 +7,13 @@
     :sub="!isNew && inTls.server_name && inTls.server_name.length > 0 ? inTls.server_name : $t('ui.tlsSub')"
     :save-label="isNew ? $t('ui.create') : $t('actions.save')"
     :width="500"
-    :loading="loading"
+    :loading="loading || schemaLoading"
     @close="$emit('close')"
     @save="saveChanges"
   >
+    <MHint v-if="schemaLoading">{{ $t('loading') }}</MHint>
+    <MHint v-else-if="!schemasReady">{{ $t('coreSchema.unavailable') }}</MHint>
+    <template v-else>
     <Field :label="$t('client.name')">
       <input class="input mono" v-model="tlsData.name" placeholder="reality-main" />
     </Field>
@@ -19,40 +22,40 @@
       <Segmented
         v-model="tlsType"
         block
-        :options="[[0, 'TLS'], [1, 'Reality']]"
+        :options="tlsModeOptions"
         @update:model-value="changeTlsType"
       />
     </div>
 
-    <Field v-if="inTls.server_name != undefined" label="SNI">
+    <Field v-if="serverHas('server_name') && inTls.server_name != undefined" label="SNI">
       <input ref="sniInput" class="input mono" v-model="inTls.server_name" placeholder="www.cloudflare.com" />
     </Field>
 
     <!-- ===================== TLS mode ===================== -->
     <template v-if="tlsType == 0">
       <div class="grid2">
-        <Field v-if="inTls.min_version" :label="$t('tls.minVer')">
+        <Field v-if="serverHas('min_version') && inTls.min_version" :label="$t('tls.minVer')">
           <Select v-model="inTls.min_version">
-            <option v-for="v in TLS_VERSIONS" :key="v" :value="v">{{ v }}</option>
+            <option v-for="v in serverAccess?.values('min_version', TLS_VERSIONS) ?? TLS_VERSIONS" :key="v" :value="v">{{ v }}</option>
           </Select>
         </Field>
-        <Field v-if="inTls.max_version" :label="$t('tls.maxVer')">
+        <Field v-if="serverHas('max_version') && inTls.max_version" :label="$t('tls.maxVer')">
           <Select v-model="inTls.max_version">
-            <option v-for="v in TLS_VERSIONS" :key="v" :value="v">{{ v }}</option>
+            <option v-for="v in serverAccess?.values('max_version', TLS_VERSIONS) ?? TLS_VERSIONS" :key="v" :value="v">{{ v }}</option>
           </Select>
         </Field>
       </div>
-      <Field v-if="inTls.alpn" label="ALPN">
+      <Field v-if="serverHas('alpn') && inTls.alpn" label="ALPN">
         <MultiPick v-model="alpnValue" :options="ALPN_OPTIONS" />
       </Field>
-      <Field v-if="inTls.cipher_suites != undefined" :label="$t('tls.cs')">
+      <Field v-if="serverHas('cipher_suites') && inTls.cipher_suites != undefined" :label="$t('tls.cs')">
         <ChipSelect v-model="cipherSuites" :options="CIPHER_SUITES" />
       </Field>
 
       <!-- certificate: path / text + self-signed generator. A certificate
            provider issues and renews the certificate itself, so these are
            hidden while one is selected rather than left to contradict it. -->
-      <template v-if="certificateProvider === ''">
+      <template v-if="certificateProvider === '' && ((serverHas('certificate') && serverHas('key')) || (serverHas('certificate_path') && serverHas('key_path')))">
         <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 12px;">
           <Segmented
             v-model="usePath"
@@ -88,13 +91,13 @@
            certificate. Unlike the endpoint block below it is real sing-box
            inbound TLS, so an inbound on this config enforces it too -- and the
            panel hands its subscribers no certificate, which the hint says. -->
-      <template v-if="optionClientAuth">
+      <template v-if="serverHas('client_authentication') && optionClientAuth">
         <SectionLabel style="margin-bottom: 8px;">{{ $t('tls.clientAuth') }}</SectionLabel>
         <MHint style="margin-bottom: 12px;">{{ $t('tls.clientAuthHint') }}</MHint>
         <Field :label="$t('tls.clientAuthMode')">
           <Select v-model="clientAuthMode">
             <option value="">{{ $t('ui.none') }}</option>
-            <option v-for="m in CLIENT_AUTH_MODES" :key="m" :value="m">{{ m }}</option>
+            <option v-for="m in (serverAccess?.values('client_authentication', CLIENT_AUTH_MODES) ?? CLIENT_AUTH_MODES).filter(v => v !== 'no')" :key="m" :value="m">{{ m }}</option>
           </Select>
         </Field>
         <Field :label="$t('tls.clientCa')" :hint="$t('tls.clientCaHint')">
@@ -103,8 +106,8 @@
       </template>
 
       <div style="display: flex; gap: 20px; flex-wrap: wrap; margin-bottom: 14px;">
-        <SwitchLabel v-model="disableSni" :label="$t('tls.disableSni')" />
-        <SwitchLabel v-model="insecure" :label="$t('tls.insecure')" />
+        <SwitchLabel v-if="clientHas('disable_sni')" v-model="disableSni" :label="$t('tls.disableSni')" />
+        <SwitchLabel v-if="clientHas('insecure')" v-model="insecure" :label="$t('tls.insecure')" />
       </div>
 
       <!-- VPN endpoint: how an OpenConnect / OpenVPN endpoint using this config
@@ -153,7 +156,7 @@
     </template>
 
     <!-- ===================== Reality ===================== -->
-    <template v-if="outTls.reality && inTls.reality">
+    <template v-if="realityAvailable && outTls.reality && inTls.reality">
       <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 12px;">
         <SectionLabel>Reality</SectionLabel>
         <div style="flex: 1;" />
@@ -162,44 +165,44 @@
         </Btn>
       </div>
       <div class="grid2">
-        <Field :label="$t('types.shdwTls.hs')">
+        <Field v-if="serverHas('reality/handshake/server')" :label="$t('types.shdwTls.hs')">
           <input class="input mono" v-model="realityHandshakeServer" />
         </Field>
-        <Field :label="$t('out.port')">
+        <Field v-if="serverHas('reality/handshake/server_port')" :label="$t('out.port')">
           <input class="input mono" type="number" min="0" v-model="server_port" />
         </Field>
       </div>
-      <Field :label="$t('tls.privKey')">
+      <Field v-if="serverHas('reality/private_key')" :label="$t('tls.privKey')">
         <input class="input mono" style="font-size: 12px;" v-model="realityPrivateKey" />
       </Field>
-      <Field :label="$t('tls.pubKey')">
+      <Field v-if="clientHas('reality/public_key')" :label="$t('tls.pubKey')">
         <input class="input mono" style="font-size: 12px;" v-model="realityPublicKey" />
       </Field>
-      <Field label="Short IDs">
+      <Field v-if="serverHas('reality/short_id')" label="Short IDs">
         <KeyInput v-model="short_id" :title="$t('actions.generate')" @regenerate="randomSID" />
       </Field>
-      <Field v-if="optionTime" :label="'Max Time Diference (' + $t('date.m') + ')'">
+      <Field v-if="serverHas('reality/max_time_difference') && optionTime" :label="'Max Time Diference (' + $t('date.m') + ')'">
         <input class="input mono" type="number" min="1" v-model.number="max_time" />
       </Field>
     </template>
 
     <!-- shared extras (store / kernel TLS / uTLS fingerprint) -->
     <div v-if="optionStore || optionKtls" class="grid2">
-      <Field v-if="optionStore" :label="$t('tls.store')">
+      <Field v-if="serverHas('store') && optionStore" :label="$t('tls.store')">
         <Select v-model="storeValue">
           <option v-for="s in storeItems" :key="s.value" :value="s.value">{{ s.title }}</option>
         </Select>
       </Field>
     </div>
-    <div v-if="optionKtls" style="display: flex; gap: 20px; flex-wrap: wrap; margin-bottom: 14px;">
-      <SwitchLabel v-model="kernelTx" :label="$t('tls.ktls') + ' ' + $t('tls.kernelTx')" />
-      <SwitchLabel v-model="kernelRx" :label="$t('tls.ktls') + ' ' + $t('tls.kernelRx')" />
+    <div v-if="(serverHas('kernel_tx') || serverHas('kernel_rx')) && optionKtls" style="display: flex; gap: 20px; flex-wrap: wrap; margin-bottom: 14px;">
+      <SwitchLabel v-if="serverHas('kernel_tx')" v-model="kernelTx" :label="$t('tls.ktls') + ' ' + $t('tls.kernelTx')" />
+      <SwitchLabel v-if="serverHas('kernel_rx')" v-model="kernelRx" :label="$t('tls.ktls') + ' ' + $t('tls.kernelRx')" />
     </div>
     <div class="grid2">
-      <Field :label="$t('tls.handshakeTimeout')">
+      <Field v-if="serverHas('handshake_timeout')" :label="$t('tls.handshakeTimeout')">
         <input class="input mono" placeholder="10s" v-model="inHandshakeTimeout" />
       </Field>
-      <Field :label="$t('tls.handshakeTimeoutClient')">
+      <Field v-if="clientHas('handshake_timeout')" :label="$t('tls.handshakeTimeoutClient')">
         <input class="input mono" placeholder="10s" v-model="outHandshakeTimeout" />
       </Field>
     </div>
@@ -207,20 +210,20 @@
          Linux, macOS and Windows; the method decides how the real server
          rejects the forged segment, so it says nothing without a spoof. -->
     <div class="grid2">
-      <Field :label="$t('tls.spoof')" :hint="$t('tls.spoofHint')">
+      <Field v-if="clientHas('spoof')" :label="$t('tls.spoof')" :hint="$t('tls.spoofHint')">
         <input class="input mono" placeholder="example.com" v-model="spoof" />
       </Field>
-      <Field v-if="spoof.length > 0" :label="$t('tls.spoofMethod')">
+      <Field v-if="clientHas('spoof_method') && spoof.length > 0" :label="$t('tls.spoofMethod')">
         <Select v-model="spoofMethod">
           <option value="">{{ $t('ui.none') }}</option>
-          <option v-for="m in TLS_SPOOF_METHODS" :key="m" :value="m">{{ m }}</option>
+          <option v-for="m in clientAccess?.values('spoof_method', TLS_SPOOF_METHODS) ?? TLS_SPOOF_METHODS" :key="m" :value="m">{{ m }}</option>
         </Select>
       </Field>
     </div>
-    <div v-if="outTls.utls != undefined" class="grid2">
+    <div v-if="clientHas('utls/fingerprint') && outTls.utls != undefined" class="grid2">
       <Field label="Fingerprint">
         <Select v-model="fingerprint">
-          <option v-for="f in UTLS_FINGERPRINTS" :key="f.value" :value="f.value">{{ f.title }}</option>
+          <option v-for="f in clientAccess?.scope('utls')?.options('fingerprint', UTLS_FINGERPRINTS) ?? UTLS_FINGERPRINTS" :key="f.value" :value="f.value">{{ f.title }}</option>
         </Select>
       </Field>
     </div>
@@ -233,19 +236,19 @@
         </template>
         <div style="display: flex; flex-direction: column; gap: 2px; padding: 4px;">
           <template v-if="tlsType == 0">
-            <div class="pop-item"><SwitchLabel v-model="optionSNI" label="SNI" /></div>
-            <div class="pop-item"><SwitchLabel v-model="optionALPN" label="ALPN" /></div>
-            <div class="pop-item"><SwitchLabel v-model="optionMinV" :label="$t('tls.minVer')" /></div>
-            <div class="pop-item"><SwitchLabel v-model="optionMaxV" :label="$t('tls.maxVer')" /></div>
-            <div class="pop-item"><SwitchLabel v-model="optionCS" :label="$t('tls.cs')" /></div>
-            <div class="pop-item"><SwitchLabel v-model="optionFP" label="UTLS" /></div>
-            <div class="pop-item"><SwitchLabel v-model="optionStore" :label="$t('tls.store')" /></div>
-            <div class="pop-item"><SwitchLabel v-model="optionKtls" :label="$t('tls.ktls')" /></div>
-            <div class="pop-item"><SwitchLabel v-model="optionClientAuth" :label="$t('tls.clientAuth')" /></div>
+            <div v-if="serverHas('server_name')" class="pop-item"><SwitchLabel v-model="optionSNI" label="SNI" /></div>
+            <div v-if="serverHas('alpn')" class="pop-item"><SwitchLabel v-model="optionALPN" label="ALPN" /></div>
+            <div v-if="serverHas('min_version')" class="pop-item"><SwitchLabel v-model="optionMinV" :label="$t('tls.minVer')" /></div>
+            <div v-if="serverHas('max_version')" class="pop-item"><SwitchLabel v-model="optionMaxV" :label="$t('tls.maxVer')" /></div>
+            <div v-if="serverHas('cipher_suites')" class="pop-item"><SwitchLabel v-model="optionCS" :label="$t('tls.cs')" /></div>
+            <div v-if="clientHas('utls')" class="pop-item"><SwitchLabel v-model="optionFP" label="UTLS" /></div>
+            <div v-if="serverHas('store')" class="pop-item"><SwitchLabel v-model="optionStore" :label="$t('tls.store')" /></div>
+            <div v-if="serverHas('kernel_tx') || serverHas('kernel_rx')" class="pop-item"><SwitchLabel v-model="optionKtls" :label="$t('tls.ktls')" /></div>
+            <div v-if="serverHas('client_authentication')" class="pop-item"><SwitchLabel v-model="optionClientAuth" :label="$t('tls.clientAuth')" /></div>
             <div class="pop-item"><SwitchLabel v-model="optionEndpointTls" :label="$t('tls.endpoint')" /></div>
           </template>
           <template v-else>
-            <div class="pop-item"><SwitchLabel v-model="optionTime" label="Max Time Difference" /></div>
+            <div v-if="serverHas('reality/max_time_difference')" class="pop-item"><SwitchLabel v-model="optionTime" label="Max Time Difference" /></div>
           </template>
         </div>
       </Pop>
@@ -259,7 +262,7 @@
          one. Providers are created on the TLS page itself. A provider issues
          the certificate, so the manual certificate fields above are hidden
          while one is selected. -->
-    <Field :label="$t('tls.provider.title')" :hint="$t('tls.provider.hint')">
+    <Field v-if="serverHas('certificate_provider')" :label="$t('tls.provider.title')" :hint="$t('tls.provider.hint')">
       <Select v-model="certificateProvider">
         <option value="">{{ $t('ui.none') }}</option>
         <option v-for="p in providers" :key="p" :value="p">{{ p }}</option>
@@ -267,8 +270,13 @@
     </Field>
 
     <!-- ===================== ECH ===================== -->
-    <MSwitchRow v-model="echEnabled" :label="$t('ui.echTitle')" :desc="$t('ui.echDesc')" />
-    <Ech :iTls="inTls" :oTls="outTls" />
+    <MSwitchRow v-if="serverHas('ech') && clientHas('ech')" v-model="echEnabled" :label="$t('ui.echTitle')" :desc="$t('ui.echDesc')" />
+    <Ech v-if="serverHas('ech') && clientHas('ech')" :iTls="inTls" :oTls="outTls" :server-fields="serverAccess?.scope('ech')" :client-fields="clientAccess?.scope('ech')" />
+    <details v-for="group in extraGroups" :key="group.side" style="margin-bottom: 15px;">
+      <summary>{{ $t('coreSchema.additional') }} · {{ $t(group.side === 'server' ? 'ui.serverSide' : 'ui.clientSide') }}</summary>
+      <CoreExtraField v-for="item in group.fields" :key="group.side + item.path" :data="item.data" :field="item" @dirty="setExtraDirty(group.side + item.path, $event)" />
+    </details>
+    </template>
   </MDrawer>
 </template>
 
@@ -295,6 +303,10 @@ import MHint from '@/components/ui/MHint.vue'
 import ChipSelect from '@/components/ui/ChipSelect.vue'
 import KeyInput from '@/components/ui/KeyInput.vue'
 import Ech from '@/components/forms/out/tls/Ech.vue'
+import { fieldAccess, type FieldAccess } from '@/core-schema/field-access.mjs'
+import type { Schema } from '@/core-schema/resolver.mjs'
+import { tlsExtras } from '@/core-schema/tls-design.mjs'
+import CoreExtraField from '@/core-schema/CoreExtraField.vue'
 
 const props = defineProps<{
   visible: boolean
@@ -308,6 +320,29 @@ const { t } = useI18n({ useScope: 'global' })
 
 const tlsData = ref<tls>(<tls>{ id: 0, name: '', server: <iTls>{ enabled: true }, client: <oTls>{} })
 const loading = ref(false)
+const schemaLoading = ref(false)
+const serverSchema = ref<Schema | null>(null)
+const clientSchema = ref<Schema | null>(null)
+const schemasReady = computed(() => serverSchema.value !== null && clientSchema.value !== null)
+const dirtyExtra = ref(new Set<string>())
+function setExtraDirty(key: string, value: boolean) { if (value) dirtyExtra.value.add(key); else dirtyExtra.value.delete(key) }
+let schemaRequest = 0
+async function loadSchemas() {
+  const request = ++schemaRequest
+  schemaLoading.value = true
+  serverSchema.value = null
+  clientSchema.value = null
+  try {
+    const [server, client] = await Promise.all([
+      HttpUtils.get('api/coreSchema', { section: 'tls-server' }),
+      HttpUtils.get('api/coreSchema', { section: 'tls-client' }),
+    ])
+    if (request !== schemaRequest) return
+    if (server.success && server.obj && fieldAccess(server.obj, {}).has('enabled')) serverSchema.value = server.obj
+    if (client.success && client.obj && fieldAccess(client.obj, {}).has('enabled')) clientSchema.value = client.obj
+  } catch (error) { console.error('TLS schema unavailable', error) }
+  finally { if (request === schemaRequest) schemaLoading.value = false }
+}
 const tlsType = ref<string | number>(0)
 const usePath = ref<string | number>(0)
 const useClientPath = ref<string | number>(0)
@@ -325,6 +360,25 @@ const storeItems = [
 const isNew = computed(() => props.id === 0)
 const inTls = computed((): iTls => tlsData.value.server)
 const outTls = computed((): oTls => tlsData.value.client)
+const serverAccess = computed(() => serverSchema.value ? fieldAccess(serverSchema.value, inTls.value) : undefined)
+const clientAccess = computed(() => clientSchema.value ? fieldAccess(clientSchema.value, outTls.value) : undefined)
+function hasPath(access: FieldAccess | undefined, path: string): boolean {
+  const parts = path.split('/')
+  const key = parts.pop()!
+  for (const part of parts) access = access?.scope(part)
+  return access?.has(key) ?? false
+}
+const serverHas = (path: string) => hasPath(serverAccess.value, path)
+const clientHas = (path: string) => hasPath(clientAccess.value, path)
+const realityAvailable = computed(() => serverHas('reality') && clientHas('reality'))
+const tlsModeOptions = computed<[number, string][]>(() => realityAvailable.value || tlsType.value === 1 ? [[0, 'TLS'], [1, 'Reality']] : [[0, 'TLS']])
+const extraGroups = computed(() => {
+  const server = serverAccess.value ? tlsExtras(serverAccess.value, inTls.value, 'server', tlsType.value === 1) : []
+  const client = clientAccess.value ? tlsExtras(clientAccess.value, outTls.value, 'client', tlsType.value === 1) : []
+  return [{side: 'server', fields: server}, {side: 'client', fields: client}].filter(group => group.fields.length)
+})
+const activeExtraKeys = computed(() => new Set(extraGroups.value.flatMap(g => g.fields.map(f => g.side + f.path))))
+watch(activeExtraKeys, keys => { for (const key of dirtyExtra.value) if (!keys.has(key)) dirtyExtra.value.delete(key) })
 
 // ---------------- lifecycle ----------------
 const updateData = (id: number) => {
@@ -353,6 +407,8 @@ const updateData = (id: number) => {
 }
 
 const changeTlsType = () => {
+  dirtyExtra.value.clear()
+  if (tlsType.value && !realityAvailable.value) return
   if (tlsType.value) {
     tlsData.value.server = <iTls>{
       enabled: true,
@@ -369,7 +425,9 @@ const changeTlsType = () => {
 }
 
 const saveChanges = async () => {
-  if (!props.visible) return
+  if (!props.visible || loading.value || schemaLoading.value || !schemasReady.value) return
+  if (tlsType.value && !realityAvailable.value) { push.error({ message: t('coreSchema.unsupported') }); return }
+  if (dirtyExtra.value.size) { push.error({ message: t('coreSchema.applyJson') }); return }
   // The SNI goes into every share link and subscription. A pasted name keeps
   // its stray spaces, which the generated certificate does not have (the panel
   // trims before issuing), and a blank one -- the field switched on and left
@@ -753,6 +811,7 @@ const echEnabled = computed({
 })
 
 watch(() => props.visible, (v) => {
-  if (v) updateData(props.id)
+  if (v) { dirtyExtra.value.clear(); updateData(props.id); void loadSchemas() }
+  else { ++schemaRequest; schemaLoading.value = false }
 })
 </script>
