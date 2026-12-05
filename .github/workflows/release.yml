@@ -31,8 +31,18 @@ jobs:
           go-version-file: go.mod
           cache: true
 
-      - name: Test
-        run: go test -tags "$BUILD_TAGS" -ldflags="-checklinkname=0" ./...
+      - name: Test backend and export native schemas
+        run: |
+          echo "CORE_SCHEMA_TEST_DIR=$RUNNER_TEMP/core-schema-test" >> "$GITHUB_ENV"
+          export CORE_SCHEMA_TEST_DIR="$RUNNER_TEMP/core-schema-test"
+          go test -count=1 -tags "$BUILD_TAGS" -ldflags="-checklinkname=0" ./...
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '25'
+
+      - name: Test SchemaResolver
+        run: node --test frontend/src/core-schema/*.test.mjs
 
   build-frontend:
     needs: tests
