@@ -7,13 +7,14 @@
     :title="isNew ? $t('ui.newInbound') : originalTag"
     :sub="subTitle"
     :save-label="isNew ? $t('ui.createReload') : $t('ui.saveReload')"
-    :loading="loading"
+    :loading="loading || schemaLoading"
     @close="$emit('close')"
     @save="saveChanges"
   >
-    <div v-if="loading" style="padding: 40px 0; text-align: center; color: var(--text-3); font-size: 13px;">
+    <div v-if="loading || schemaLoading" style="padding: 40px 0; text-align: center; color: var(--text-3); font-size: 13px;">
       {{ $t('loading') }}
     </div>
+    <MHint v-else-if="!nativeSchema">{{ $t('coreSchema.unavailable') }}</MHint>
     <template v-else>
       <Field :label="$t('ui.protocolType')">
         <Select
@@ -22,6 +23,7 @@
           v-model="inbound.type"
           @change="changeType"
         >
+          <option v-if="!protocols.includes(inbound.type)" :value="inbound.type" disabled>{{ inbound.type }}</option>
           <optgroup :label="$t('ui.protoGroupProxy')">
             <option v-for="p in proxyTypes" :key="p" :value="p">{{ p }}</option>
           </optgroup>
@@ -46,7 +48,7 @@
       <template v-if="side === 's'">
         <!-- tun brings its own interface options; cloudflared dials out to the
              Cloudflare edge and sing-box rejects listen fields on it. -->
-        <template v-if="!NoListen.includes(inbound.type)">
+        <template v-if="design?.listenVisible">
           <Listen :data="inbound" :in-tags="inTags" :proxy-protocol="proxyProtocolOffered" />
           <MHint v-if="proxyWithoutAddrs" style="margin-bottom: 14px;">{{ $t('in.proxyProtocolNoAddrs', { port: inbound.listen_port }) }}</MHint>
           <hr class="form-divider" />
@@ -66,10 +68,17 @@
         <TProxy v-if="inbound.type == inTypes.TProxy" :inbound="inbound" />
         <!-- mieru's transport is its own TCP/UDP string, not the V2Ray transport
              object this form edits; switching that on would overwrite it. -->
-        <Transport v-if="Object.hasOwn(inbound, 'transport') && inbound.type != inTypes.Mieru" :data="inbound" />
+        <Transport v-if="design?.transportTypes.length" :data="inbound" :available-types="design.transportTypes" />
         <Users v-if="hasUser" :clients="clients" :data="initUsers" />
         <InTLS v-if="hasTls" :inbound="inbound" :tls-configs="tlsConfigs" />
         <Multiplex v-if="muxAvailable" direction="in" :data="inbound" />
+
+        <template v-if="design?.extraFields.length">
+          <details style="margin-bottom: 15px;">
+            <summary>{{ $t('coreSchema.additional') }}</summary>
+            <CoreExtraField v-for="extra in design.extraFields" :key="inbound.type + '/' + extra.key" :data="inbound" :field="extra" @dirty="setExtraDirty(extra.key, $event)" />
+          </details>
+        </template>
 
         <!-- 入站自身的开关和流量上限 (#289)。抽屉只编辑本机入站,节点副本不进来 -->
         <hr class="form-divider" />
@@ -147,6 +156,10 @@ import Select from '@/components/ui/Select.vue'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Data from '@/store/modules/data'
+import HttpUtils from '@/plugins/httputil'
+import { catalog, type Schema } from '@/core-schema/resolver.mjs'
+import { describeInbound } from '@/core-schema/inbound-design.mjs'
+import CoreExtraField from '@/core-schema/CoreExtraField.vue'
 import { InTypes, ProxyProtocolTypes, InboundTypesWithUsers, createInbound, Addr, followListenPort } from '@/types/inbounds'
 import { InitUsers, bindableClients, initUsersIncomplete, resolveInitUsers } from '@/types/clients'
 import { checkHopInterval } from '@/types/hysteria2'
@@ -200,7 +213,7 @@ const { t } = useI18n({ useScope: 'global' })
 const inTypes = InTypes
 
 // protocol select groups (design extra.jsx) — together they cover the full InTypes set
-const proxyTypes = [
+const proxyOrder = [
   InTypes.VLESS,
   InTypes.VMess,
   InTypes.Trojan,
@@ -214,7 +227,7 @@ const proxyTypes = [
   InTypes.Mieru,
   InTypes.Snell,
 ]
-const localTypes = [
+const localOrder = [
   InTypes.Mixed,
   InTypes.SOCKS,
   InTypes.HTTP,
@@ -242,27 +255,26 @@ const HasInData = [
   InTypes.Hysteria2,
   InTypes.Naive,
 ]
-const HasTls = [
-  InTypes.HTTP,
-  InTypes.VMess,
-  InTypes.Trojan,
-  InTypes.Naive,
-  InTypes.Hysteria,
-  InTypes.TUIC,
-  InTypes.Hysteria2,
-  InTypes.VLESS,
-  InTypes.AnyTls,
-]
-const MuxAvailable = [
-  InTypes.VLESS,
-  InTypes.VMess,
-  InTypes.Trojan,
-  InTypes.Shadowsocks,
-]
-const NoListen = [InTypes.Tun, InTypes.Cloudflared]
 
 const inbound = ref<any>(createInbound('direct', { id: 0, tag: '' }))
 const loading = ref(false)
+const nativeSchema = ref<Schema | null>(null)
+const schemaLoading = ref(false)
+const protocols = computed(() => nativeSchema.value ? catalog(nativeSchema.value) : [])
+const proxyTypes = computed(() => proxyOrder.filter(p => protocols.value.includes(p)))
+const localTypes = computed(() => [...localOrder.filter(p => protocols.value.includes(p)), ...protocols.value.filter(p => !proxyOrder.includes(p) && !localOrder.includes(p))])
+const design = computed(() => nativeSchema.value ? describeInbound(nativeSchema.value, inbound.value) : null)
+const dirtyExtra = ref(new Set<string>())
+const setExtraDirty = (key: string, value: boolean) => { if (value) dirtyExtra.value.add(key); else dirtyExtra.value.delete(key) }
+async function loadNativeSchema() {
+  schemaLoading.value = true
+  nativeSchema.value = null
+  try {
+    const response = await HttpUtils.get('api/coreSchema', { section: 'inbound' })
+    if (response.success && response.obj && catalog(response.obj).length) nativeSchema.value = response.obj
+  } catch (error) { console.error('Core schema unavailable', error) }
+  finally { schemaLoading.value = false }
+}
 const side = ref<string | number>('s')
 const originalTag = ref('')
 // The listen port as loaded, so a save can carry the Multi Domain rows that
@@ -272,8 +284,8 @@ const initUsers = ref<InitUsers>({ model: 'none', values: [] })
 
 const isNew = computed(() => props.id == 0)
 const hasInData = computed(() => HasInData.includes(inbound.value.type))
-const hasTls = computed(() => HasTls.includes(inbound.value.type))
-const muxAvailable = computed(() => MuxAvailable.includes(inbound.value.type))
+const hasTls = computed(() => design.value?.has('tls') ?? false)
+const muxAvailable = computed(() => design.value?.has('multiplex') ?? false)
 
 const sideOptions = computed((): [string | number, string][] => [
   ['s', t('ui.serverSide')],
@@ -360,7 +372,9 @@ const changeType = () => {
   // Same list the Listen section is gated on: a type that does not listen must
   // not carry the listen settings over either, or sing-box rejects them as
   // unknown fields on a form that no longer shows them.
-  const noListen = NoListen.includes(inbound.value.type)
+  if (!nativeSchema.value || !protocols.value.includes(inbound.value.type)) return
+  const noListen = !describeInbound(nativeSchema.value, { type: inbound.value.type }).listenVisible
+  dirtyExtra.value.clear()
   // Tag change only in add inbound. Without a port there is nothing to make the
   // tag unique, so fall back to a random suffix.
   const tag = props.id > 0
@@ -371,6 +385,7 @@ const changeType = () => {
   // The switch and the cap are the inbound's, not the protocol's.
   const keep = {
     id: inbound.value.id,
+    type: inbound.value.type,
     tag: tag,
     enable: inbound.value.enable,
     volume: inbound.value.volume,
@@ -460,7 +475,9 @@ const add_addr = () => {
 }
 
 const saveChanges = async () => {
-  if (!props.visible || loading.value) return
+  if (!props.visible || loading.value || schemaLoading.value || !nativeSchema.value || !protocols.value.includes(inbound.value.type)) return
+  if (design.value?.state === 'incompatible' || design.value?.state === 'unresolved') { push.error({ message: t('coreSchema.unsupported') }); return }
+  if (dirtyExtra.value.size) { push.error({ message: t('coreSchema.applyJson') }); return }
   // check duplicate tag
   const isDuplicatedTag = Data().checkTag('inbound', inbound.value.id, inbound.value.tag)
   if (isDuplicatedTag) return
@@ -487,7 +504,7 @@ const saveChanges = async () => {
 }
 
 watch(() => props.visible, (v) => {
-  if (v) updateData(props.id)
+  if (v) { dirtyExtra.value.clear(); updateData(props.id); void loadNativeSchema() }
 })
 </script>
 

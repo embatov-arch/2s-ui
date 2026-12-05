@@ -4,7 +4,7 @@
     <div v-if="tpEnable" class="fade-up">
       <Field :label="$t('type')">
         <Select v-model="transportType">
-          <option v-for="(value, key) in trspTypes" :key="key" :value="value">{{ key }}</option>
+          <option v-for="(value, key) in shownTypes" :key="key" :value="value">{{ key }}</option>
         </Select>
       </Field>
       <TransportHttp v-if="transport.type == trspTypes.HTTP" :transport="transport" />
@@ -26,15 +26,26 @@ import TransportWs from './transports/WebSocket.vue'
 import TransportGrpc from './transports/Grpc.vue'
 import TransportHttpUpgrade from './transports/HttpUpgrade.vue'
 
-const props = defineProps<{ data: any }>()
+const props = defineProps<{ data: any; availableTypes?: string[] }>()
 
 const trspTypes = TrspTypes
+const shownTypes = computed(() => {
+  if (!props.availableTypes) return trspTypes
+  const entries = Object.entries(trspTypes).filter(([, value]) => props.availableTypes!.includes(value))
+  for (const value of props.availableTypes) if (!entries.some(([, v]) => v === value)) entries.push([value, value])
+  return Object.fromEntries(entries)
+})
 
 const transport = computed((): Transport => props.data.transport)
 
 const tpEnable = computed({
-  get: () => Object.hasOwn(props.data.transport, 'type'),
-  set: (v: boolean) => { props.data.transport = v ? { type: 'http' } : {} },
+  get: () => Object.hasOwn(props.data.transport ?? {}, 'type'),
+  set: (v: boolean) => {
+    if (!v) { props.data.transport = {}; return }
+    const types = props.availableTypes ?? Object.values(trspTypes)
+    const type = types.includes('http') ? 'http' : types.length === 1 ? types[0] : undefined
+    if (type) props.data.transport = { type }
+  },
 })
 const transportType = computed({
   get: () => transport.value.type,

@@ -1,6 +1,7 @@
 import ui from './ui/en'
 
 export default {
+  coreSchema: {"additional": "Additional core options", "applyJson": "Apply or remove pending JSON options before saving", "invalidJson": "Invalid JSON", "unavailable": "Core schema unavailable", "unsupported": "Protocol is not supported by the current core"},
   ui,
   success: "success",
   failed: "failed",

@@ -83,7 +83,7 @@ func TestAntiProbingUnauthenticatedAPI(t *testing.T) {
 	srv := httptest.NewServer(engine)
 	defer srv.Close()
 
-	for _, action := range []string{"clients", "load"} {
+	for _, action := range []string{"clients", "load", "coreSchema?section=inbound"} {
 		req, err := http.NewRequest(http.MethodGet, srv.URL+"/api/"+action, nil)
 		if err != nil {
 			t.Fatal(err)

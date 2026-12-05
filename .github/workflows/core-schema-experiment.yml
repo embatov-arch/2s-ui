@@ -17,8 +17,16 @@ jobs:
           go-version-file: go.mod
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '25'
       - name: Export native schema without starting the core
         run: go test ./core -run '^TestNativeSchemaExperiment$' -count=1 -v
       - name: Resolve fixtures and actual core schemas
-        run: node --test frontend/src/core-schema/resolver.test.mjs
+        run: node --test frontend/src/core-schema/*.test.mjs
+      - name: Test authenticated API protection
+        run: go test ./api -run '^TestAntiProbingUnauthenticatedAPI$' -count=1 -ldflags="-checklinkname=0" -v
+      - name: Install frontend test dependencies
+        working-directory: frontend
+        run: npm ci
+      - name: Type-check existing design integration (no bundle)
+        working-directory: frontend
+        run: npx --no-install vue-tsc --noEmit

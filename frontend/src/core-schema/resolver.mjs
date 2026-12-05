@@ -57,8 +57,8 @@ function fields(root,n) {
   }
   return out
 }
-export function catalog(root) {
-  const list = variants(root,root)
+export function catalog(root, node = root) {
+  const list = variants(root,node)
   const names = new Set()
   for(const branch of list){const t=fixed(root,branch).type;if(typeof t==='string')names.add(t)}
   return [...names].sort()

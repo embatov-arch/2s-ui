@@ -1,6 +1,7 @@
 import ui from './ui/ru'
 
 export default {
+  coreSchema: {"additional": "Дополнительные параметры ядра", "applyJson": "Примените или удалите незавершённые параметры JSON перед сохранением", "invalidJson": "Некорректный JSON", "unavailable": "Схема ядра недоступна", "unsupported": "Протокол не поддерживается текущим ядром"},
   ui,
   success: "успех",
   failed: "ошибка",

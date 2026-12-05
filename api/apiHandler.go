@@ -120,6 +120,9 @@ func (a *APIHandler) getHandler(c *gin.Context) {
 			jsonMsg(c, action, err)
 		}
 		return
+	case "coreSchema":
+		data, err := a.ConfigService.NativeSchema(c.Query("section"))
+		jsonObj(c, data, err)
 	case "users":
 		a.ApiService.GetUsers(c)
 	case "settings":
