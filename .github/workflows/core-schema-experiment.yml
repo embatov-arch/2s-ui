@@ -1,7 +1,7 @@
 name: Core Schema Experiment
 on:
   push:
-    branches: [test/core-driven-architecture-v1]
+    branches: [build/combined-panel-v1]
   workflow_dispatch:
 permissions:
   contents: read
