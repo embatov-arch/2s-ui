@@ -8,9 +8,9 @@ permissions:
 jobs:
   schema-tests:
     runs-on: ubuntu-latest
-    env:
-      CORE_SCHEMA_TEST_DIR: ${{ runner.temp }}/core-schema-test
     steps:
+      - name: Prepare schema test directory
+        run: echo "CORE_SCHEMA_TEST_DIR=$RUNNER_TEMP/core-schema-test" >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
