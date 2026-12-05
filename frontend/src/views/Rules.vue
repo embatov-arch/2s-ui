@@ -181,7 +181,8 @@ import RuleDrawer from '@/layouts/drawers/route/RuleDrawer.vue'
 import RulesetDrawer from '@/layouts/drawers/route/RulesetDrawer.vue'
 import RuleImportModal from '@/layouts/drawers/route/RuleImportModal.vue'
 import { Config } from '@/types/config'
-import { actionKeys, ruleset } from '@/types/rules'
+import { ruleset } from '@/types/rules'
+import { nativeMatcherCount } from '@/core-schema/common-design.mjs'
 import { FindDiff } from '@/plugins/utils'
 import { useReorder } from '@/plugins/useReorder'
 import { downloadVia } from '@/plugins/httpClient'
@@ -346,8 +347,7 @@ const autoDetect = computed({
 })
 
 /* ---------------- rule / ruleset drawers ---------------- */
-const matcherCount = (item: any): number =>
-  item.rules ? item.rules.length : Object.keys(item).filter((r) => !actionKeys.includes(r)).length
+const matcherCount = (item: any): number | string => nativeMatcherCount(schema.value, access.value, item)
 
 const ruleDrawer = ref({ open: false, index: -1, data: '' })
 const showRuleDrawer = (index: number) => {

@@ -353,7 +353,7 @@ export function createInbound<T extends Inbound>(type: InType,json?: Partial<T>)
   // because spreading JSON.parse's `any` would make the literal `any` too and
   // stop TypeScript from checking it.
   const base: Inbound = JSON.parse(JSON.stringify(defaultValues[type] ?? {}))
-  const defaultObject: Inbound = { ...base, ...(json ?? {}) }
+  const defaultObject: Inbound = { ...base, type, ...(json ?? {}) }
   generateSecrets(defaultObject)
   return defaultObject
 }

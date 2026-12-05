@@ -170,7 +170,8 @@ import Data from '@/store/modules/data'
 import DnsServerDrawer from '@/layouts/drawers/dns/DnsServerDrawer.vue'
 import DnsRuleDrawer from '@/layouts/drawers/dns/DnsRuleDrawer.vue'
 import { Config } from '@/types/config'
-import { actionDnsRuleKeys, dnsRule } from '@/types/dns'
+import { dnsRule } from '@/types/dns'
+import { nativeMatcherCount } from '@/core-schema/common-design.mjs'
 import { FindDiff } from '@/plugins/utils'
 import { useReorder } from '@/plugins/useReorder'
 import { dnsColor } from '@/plugins/colors'
@@ -348,8 +349,7 @@ const optimisticTimeout = computed({
 })
 
 /* ---------------- dns server / rule drawers ---------------- */
-const matcherCount = (item: any): number =>
-  item.rules ? item.rules.length : Object.keys(item).filter((r) => !actionDnsRuleKeys.includes(r)).length
+const matcherCount = (item: any): number | string => nativeMatcherCount(schema.value, access.value, item)
 
 const dnsDrawer = ref({ open: false, index: -1, data: '' })
 const showDnsDrawer = (index: number) => {

@@ -26,32 +26,6 @@ interface generalRule {
   tls_spoof_method?: string
 }
 
-export const actionKeys = [
-  'invert',
-  'action',
-  'outbound',
-  'override_address',
-  'override_port',
-  'udp_disable_domain_unmapping',
-  'udp_connect',
-  'udp_timeout',
-  'method',
-  'no_drop',
-  'sniffer',
-  'timeout',
-  'strategy',
-  'server',
-  'tls_fragment',
-  'tls_fragment_fallback_delay',
-  'tls_record_fragment',
-  'tls_spoof',
-  'tls_spoof_method'
-]
-export interface logicalRule extends generalRule {
-  type: 'logical' | 'simple'
-  mode: 'and' | 'or'
-  rules: rule[]
-}
 
 export interface rule extends generalRule {
   inbound?: string[]

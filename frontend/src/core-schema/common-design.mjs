@@ -61,8 +61,8 @@ export function nativeExtraFields(access, owned) {
 }
 
 
-export function ruleParts(root) {
-  const node = dereference(root, root)
+export function ruleParts(root, schema = root) {
+  const node = dereference(root, schema)
   for (const variant of node?.oneOf ?? []) {
     const parts = (dereference(root, variant)?.allOf ?? []).map(part=>dereference(root,part))
     const match = parts.find(part=>Array.isArray(part?.properties?.type?.enum))
@@ -104,4 +104,15 @@ export function matcherKind(root, field) {
     return 'native'
   }
   return kind(field.schema)
+}
+
+export function nativeMatcherCount(root, access, rule) {
+  if (Array.isArray(rule?.rules)) return rule.rules.length
+  const field = access?.fields.get('rules')
+  if (!root || !field) return '—'
+  const items = dereference(root, field.schema)?.items
+  const parts = items && ruleParts(root, items)
+  if (!parts) return '—'
+  const match = parts.match({})
+  return Object.keys(rule ?? {}).filter(key => key !== 'type' && key !== 'invert' && match.has(key)).length
 }

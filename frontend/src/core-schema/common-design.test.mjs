@@ -93,3 +93,14 @@ test('rule matchers and actions are read from native allOf and oneOf',()=>{
  assert.equal(matcherKind(s,r.match({}).fields.get('novel')),'bool')
  assert.deepEqual(nativeExtraFields(r.action({action:'future-action'}),['action']).map(f=>f.key),['future_flag'])
 })
+
+
+test('card matcher count follows core rule schema, not a local action list', async()=>{
+ const {nativeMatcherCount}=await import('./common-design.mjs')
+ const rule={oneOf:[{allOf:[obj({type:{enum:['default','']},domain:{type:'array',items:string},novel:boolean}),{oneOf:[obj({action:c('route'),outbound:string})]}]}]}
+ const root=obj({rules:{type:'array',items:rule}})
+ const access=fieldAccess(root,{})
+ assert.equal(nativeMatcherCount(root,access,{action:'route',outbound:'direct',domain:['a'],novel:true,invert:true}),2)
+ assert.equal(nativeMatcherCount(root,access,{type:'logical',rules:[{},{}]}),2)
+ assert.equal(nativeMatcherCount(null,undefined,{}),'—')
+})

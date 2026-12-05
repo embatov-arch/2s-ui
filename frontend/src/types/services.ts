@@ -1,6 +1,5 @@
 import { Listen } from "./inbounds"
-import { iTls } from "./tls"
-import { Http2Fields } from "./httpClient"
+
 
 export const SrvTypes = {
   DERP: 'derp',
@@ -22,81 +21,14 @@ interface SrvBasics extends Listen {
   tls_id: number
 }
 
-export interface DERP extends SrvBasics {
-  tls: iTls
-  config_path: string
-  verify_client_endpoint?: string[]
-  verify_client_url?: any[]
-  home?: string
-  mesh_with?: any[]
-  mesh_psk?: string
-  mesh_psk_file?: string
-  stun?: any
-}
 
-export interface Resolved extends SrvBasics {}
 
-export interface SSMAPI extends SrvBasics {
-  servers: any
-  tls?: iTls
-}
 
-export interface OCM extends SrvBasics {
-  credential_path?: string
-  usages_path?: string
-  users?: { name: string; token: string }[]
-  headers?: { [key: string]: string }
-  detour?: string
-}
 
-export interface CCM extends SrvBasics {
-  credential_path?: string
-  usages_path?: string
-  users?: { name: string; token: string }[]
-  headers?: { [key: string]: string }
-  detour?: string
-}
 
-export interface API extends SrvBasics {
-  secret?: string
-  access_control_allow_origin?: string[]
-  access_control_allow_private_network?: boolean
-  // Accepts a bool, a path string, or the full object form.
-  dashboard?: boolean | string | {
-    enabled?: boolean
-    path?: string
-    download_url?: string
-    update_interval?: string
-  }
-  tls?: iTls
-}
 
-// oom-killer does not listen. It extends SrvBasics so it stays assignable to
-// Srv, but Service.vue keeps it out of the listen and TLS sections and strips
-// those fields before saving.
-export interface OOMKiller extends SrvBasics {
-  memory_limit?: string
-  safety_margin?: string
-  min_interval?: string
-  max_interval?: string
-}
 
-// The rendezvous point for Hysteria2 NAT traversal: a hysteria2 server behind
-// NAT registers its STUN-discovered addresses here, and clients ask the realm
-// for them before hole-punching. Its users are the realm's own credentials and
-// have nothing to do with the panel's clients, so they are edited inline the
-// way ocm/ccm users are.
-export interface HysteriaRealmUser {
-  name: string
-  token: string
-  max_realms?: number
-}
 
-// The HTTP/2 fields come from sing-box flattening HTTP2Options into the service
-// options, not from a nested object.
-export interface HysteriaRealm extends SrvBasics, Http2Fields {
-  users: HysteriaRealmUser[]
-}
 
 export type Srv = SrvBasics & Record<string, any>
 

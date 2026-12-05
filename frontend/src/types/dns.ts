@@ -83,32 +83,6 @@ interface generalDnsRule {
   extra?: string[]
 }
 
-export const actionDnsRuleKeys = [
-  'invert',
-  'action',
-  'race',
-  'server',
-  'tag',
-  'speculative',
-  'timeout',
-  'disable_optimistic_cache',
-  'remove_client_subnet',
-  'strategy',
-  'disable_cache',
-  'rewrite_ttl',
-  'client_subnet',
-  'method',
-  'no_drop',
-  'rcode',
-  'answer',
-  'ns',
-  'extra',
-]
-export interface logicalDnsRule extends generalDnsRule {
-  type: 'logical' | 'simple'
-  mode: 'and' | 'or'
-  rules: dnsRule[]
-}
 
 export interface dnsRule extends generalDnsRule {
   inbound?: string[]
