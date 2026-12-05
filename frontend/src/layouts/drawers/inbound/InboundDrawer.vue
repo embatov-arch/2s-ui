@@ -154,7 +154,7 @@ import { catalog, type Schema } from '@/core-schema/resolver.mjs'
 import { describeInbound } from '@/core-schema/inbound-design.mjs'
 import { provideInboundFields } from '@/core-schema/inbound-fields'
 import CoreExtraField from '@/core-schema/CoreExtraField.vue'
-import { InTypes, ProxyProtocolTypes, InboundTypesWithUsers, createInbound, Addr, followListenPort } from '@/types/inbounds'
+import { InTypes, ProxyProtocolTypes, createInbound, Addr, followListenPort } from '@/types/inbounds'
 import { InitUsers, bindableClients, initUsersIncomplete, resolveInitUsers } from '@/types/clients'
 import { checkHopInterval } from '@/types/hysteria2'
 import { push } from 'notivue'
@@ -340,7 +340,7 @@ const detourTags = computed((): string[] => {
 
 const hasUser = computed((): boolean => {
   if (props.id > 0) return false
-  if (!InboundTypesWithUsers.includes(inbound.value.type)) return false
+  if (!design.value?.components.users) return false
   if (inbound.value.type == InTypes.ShadowTLS && inbound.value.version < 3) return false
   if (inbound.value.managed) return false
   return true

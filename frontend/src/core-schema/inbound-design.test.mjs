@@ -18,3 +18,10 @@ test('real schema drives the existing drawer components', {skip:!process.env.COR
  assert.ok(!c.listenVisible && !c.has('tls'))
  assert.ok(!b.extraFields.some(x=>['obfs','tls','users','listen_port'].includes(x.key)))
 })
+
+
+test('client assignment capability is taken from the selected native inbound schema', () => {
+ const s={oneOf:[object({type:{const:'future-auth'},users:{type:'array',items:object({name:string,password:string})}}),object({type:{const:'future-local'},handshake:object({users:{type:'array',items:object({name:string})}})})]}
+ assert.equal(describeInbound(s,{type:'future-auth'}).components.users,true)
+ assert.equal(describeInbound(s,{type:'future-local'}).components.users,false)
+})

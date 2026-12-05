@@ -3,6 +3,8 @@ package service
 import (
 	"encoding/json"
 	"testing"
+
+	"github.com/shenaba/2s-ui/core"
 )
 
 // NewClientConfig is the Go counterpart of randomConfigs() in
@@ -26,7 +28,11 @@ func TestNewClientConfigCoversInboundTypesWithUsers(t *testing.T) {
 		t.Fatalf("unmarshal: %v", err)
 	}
 
-	for _, inboundType := range inboundTypesWithUsers {
+	native := core.NewCore()
+	for _, inboundType := range core.InboundRegistry().OptionTypes() {
+		if !native.InboundHasUsers(inboundType) {
+			continue
+		}
 		if _, ok := config[inboundType]; !ok {
 			t.Errorf("no credentials for %q: a client created through the bot cannot use that inbound, "+
 				"and re-saving it will not add them", inboundType)
