@@ -36,12 +36,12 @@
       <div class="grid2">
         <Field v-if="serverHas('min_version') && inTls.min_version" :label="$t('tls.minVer')">
           <Select v-model="inTls.min_version">
-            <option v-for="v in serverAccess?.values('min_version', TLS_VERSIONS) ?? TLS_VERSIONS" :key="v" :value="v">{{ v }}</option>
+            <option v-for="v in serverAccess?.values('min_version', [] as string[]) ?? []" :key="v" :value="v">{{ v }}</option>
           </Select>
         </Field>
         <Field v-if="serverHas('max_version') && inTls.max_version" :label="$t('tls.maxVer')">
           <Select v-model="inTls.max_version">
-            <option v-for="v in serverAccess?.values('max_version', TLS_VERSIONS) ?? TLS_VERSIONS" :key="v" :value="v">{{ v }}</option>
+            <option v-for="v in serverAccess?.values('max_version', [] as string[]) ?? []" :key="v" :value="v">{{ v }}</option>
           </Select>
         </Field>
       </div>
@@ -97,7 +97,7 @@
         <Field :label="$t('tls.clientAuthMode')">
           <Select v-model="clientAuthMode">
             <option value="">{{ $t('ui.none') }}</option>
-            <option v-for="m in (serverAccess?.values('client_authentication', CLIENT_AUTH_MODES) ?? CLIENT_AUTH_MODES).filter(v => v !== 'no')" :key="m" :value="m">{{ m }}</option>
+            <option v-for="m in (serverAccess?.values('client_authentication', [] as string[]) ?? []).filter(v => v !== 'no')" :key="m" :value="m">{{ m }}</option>
           </Select>
         </Field>
         <Field :label="$t('tls.clientCa')" :hint="$t('tls.clientCaHint')">
@@ -229,14 +229,14 @@
       <Field v-if="clientHas('spoof_method') && spoof.length > 0" :label="$t('tls.spoofMethod')">
         <Select v-model="spoofMethod">
           <option value="">{{ $t('ui.none') }}</option>
-          <option v-for="m in clientAccess?.values('spoof_method', TLS_SPOOF_METHODS) ?? TLS_SPOOF_METHODS" :key="m" :value="m">{{ m }}</option>
+          <option v-for="m in clientAccess?.values('spoof_method', [] as string[]) ?? []" :key="m" :value="m">{{ m }}</option>
         </Select>
       </Field>
     </div>
     <div v-if="clientHas('utls/fingerprint') && outTls.utls != undefined" class="grid2">
       <Field label="Fingerprint">
         <Select v-model="fingerprint">
-          <option v-for="f in clientAccess?.scope('utls')?.options('fingerprint', UTLS_FINGERPRINTS) ?? UTLS_FINGERPRINTS" :key="f.value" :value="f.value">{{ f.title }}</option>
+          <option v-for="f in (clientAccess?.scope('utls')?.choices('fingerprint') ?? []).map(value => ({ value: String(value), title: UTLS_FINGERPRINTS.find(f => f.value === value)?.title ?? String(value) }))" :key="f.value" :value="f.value">{{ f.title }}</option>
         </Select>
       </Field>
     </div>
@@ -309,7 +309,7 @@ import { push } from 'notivue'
 import Data from '@/store/modules/data'
 import HttpUtils from '@/plugins/httputil'
 import RandomUtil from '@/plugins/randomUtil'
-import { tls, iTls, defaultInTls, oTls, defaultOutTls, ALPN_OPTIONS, TLS_VERSIONS, CIPHER_SUITES, TLS_SPOOF_METHODS, UTLS_FINGERPRINTS } from '@/types/tls'
+import { tls, iTls, defaultInTls, oTls, defaultOutTls, ALPN_OPTIONS, CIPHER_SUITES, UTLS_FINGERPRINTS } from '@/types/tls'
 import MDrawer from '@/components/ui/MDrawer.vue'
 import Field from '@/components/ui/Field.vue'
 import Btn from '@/components/ui/Btn.vue'
@@ -586,7 +586,6 @@ const peerFingerprints = computed({
 // ---------------- client authentication (server side) ----------------
 // 'no' is sing-box's default, so it is the blank option rather than a second
 // entry that means the same; a stored 'no' shows as that blank too.
-const CLIENT_AUTH_MODES = ['request', 'require-any', 'verify-if-given', 'require-and-verify']
 
 const optionClientAuth = computed({
   get: (): boolean => showClientAuth.value,

@@ -1,4 +1,3 @@
-
 export const EpTypes = {
   Wireguard: 'wireguard',
   Warp: 'warp',
@@ -9,14 +8,6 @@ export const EpTypes = {
 }
 
 type EpType = typeof EpTypes[keyof typeof EpTypes]
-
-
-
-
-
-
-
-
 
 export type Endpoint = { type: string; [key: string]: any }
 

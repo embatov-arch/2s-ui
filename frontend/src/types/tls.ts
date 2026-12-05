@@ -1,4 +1,4 @@
-import { Dial } from "./dial"
+import type { NativeOptions } from './nativeOptions'
 
 export interface tls {
   id: number
@@ -7,31 +7,7 @@ export interface tls {
   client: oTls
 }
 
-export interface iTls {
-  enabled?: boolean
-  server_name?: string
-  alpn?: string[]
-  min_version?: string
-  max_version?: string
-  cipher_suites?: string[]
-  curve_preferences?: string[]
-  certificate?: string[]
-  certificate_path?: string
-  key?: string[]
-  key_path?: string
-  client_authentication?: string
-  client_certificate?: string[]
-  client_certificate_path?: string[]
-  client_certificate_public_key_sha256?: string[]
-  // A tag referencing an entry in the config's certificate_providers list.
-  certificate_provider?: string
-  ech?: ech
-  reality?: reality
-  store?: 'mozilla' | 'chrome'
-  kernel_tx?: boolean
-  kernel_rx?: boolean
-  handshake_timeout?: string
-}
+export type iTls = NativeOptions
 
 // Certificate providers issue and renew the certificates a TLS config serves.
 // Since sing-box 1.14 they are declared once at the top level of the config and
@@ -43,56 +19,15 @@ export const CertProviderTypes = {
   CloudflareOriginCA: 'cloudflare-origin-ca',
 } as const
 
-export type CertProviderType = typeof CertProviderTypes[keyof typeof CertProviderTypes]
+export type CertProviderType = string
 
-interface certProviderBasics {
-  type: CertProviderType
-  tag: string
-}
+export type acme = certProvider
 
-export interface acme extends certProviderBasics {
-  type: 'acme'
-  domain: string[]
-  data_directory?: string
-  default_server_name?: string
-  email?: string
-  provider?: string
-  disable_http_challenge?: boolean
-  disable_tls_alpn_challenge?: boolean
-  alternative_http_port?: number
-  alternative_tls_port?: number
-  external_account?: {
-    key_id: string
-    mac_key: string
-  }
-  dns01_challenge?: {
-    provider: string
-    [key: string]: string
-  }
-  // Tag of a shared client in the config's http_clients list.
-  http_client?: string
-}
+export type tailscaleProvider = certProvider
 
-// Reads the certificate Tailscale issues for the node, so it carries no
-// material of its own.
-export interface tailscaleProvider extends certProviderBasics {
-  type: 'tailscale'
-  endpoint?: string
-}
+export type originCaProvider = certProvider
 
-export interface originCaProvider extends certProviderBasics {
-  type: 'cloudflare-origin-ca'
-  domain: string[]
-  data_directory?: string
-  api_token?: string
-  origin_ca_key?: string
-  request_type?: 'origin-rsa' | 'origin-ecc'
-  requested_validity?: number
-  // Tag of a shared client in the config's http_clients list.
-  http_client?: string
-}
-
-export type certProvider = acme | tailscaleProvider | originCaProvider
+export type certProvider = NativeOptions & { type: string; tag: string }
 
 const defaultProviders: Record<CertProviderType, () => certProvider> = {
   'acme': () => <acme>{ type: 'acme', tag: '', domain: [] },
@@ -108,24 +43,7 @@ export function createCertProvider(type: CertProviderType, tag?: string): certPr
   return provider
 }
 
-export interface ech {
-  enabled: boolean
-  key?: string[]
-  key_path?: string
-}
-
-interface realityHanshake extends Dial {
-  server: string
-  server_port: number
-}
-
-export interface reality {
-  enabled: boolean
-  handshake: realityHanshake
-  private_key: string
-  short_id: string[]
-  max_time_difference?: string
-}
+export type ech = NativeOptions
 
 export const defaultInTls: iTls = {
   alpn: ['h3', 'h2', 'http/1.1'],
@@ -134,53 +52,7 @@ export const defaultInTls: iTls = {
   cipher_suites: [],
 }
 
-export interface oTls {
-  enabled?: boolean
-  disable_sni?: boolean
-  server_name?: string
-  insecure?: boolean
-  alpn?: string[]
-  min_version?: string
-  max_version?: string
-  cipher_suites?: string[]
-  curve_preferences?: string[]
-  certificate?: string
-  certificate_path?: string
-  certificate_public_key_sha256?: string[]
-  client_certificate?: string[]
-  client_certificate_path?: string
-  client_key?: string[]
-  client_key_path?: string
-  // OpenConnect / OpenVPN endpoints only: the server certificates they accept
-  // by fingerprint. No sing-box outbound field -- util.addTls keeps it out of
-  // every subscription.
-  peer_fingerprint?: string[]
-  fragment?: boolean
-  fragment_fallback_delay?: string
-  record_fragment?: boolean
-  handshake_timeout?: string
-  // Send a forged ClientHello carrying this SNI ahead of the real one, so an
-  // SNI-filtering middlebox sees a hostname it permits. Needs elevated
-  // privileges, and only works on Linux, macOS and Windows. spoof_method
-  // decides how the real server rejects the forged segment.
-  spoof?: string
-  spoof_method?: string
-  ech?: {
-    enabled: boolean
-    config?: string[]
-    config_path?: string
-    query_server_name?: string
-  },
-  utls?: {
-    enabled: boolean
-    fingerprint: string
-  },
-  reality?: {
-    enabled: boolean
-    public_key: string
-    short_id: string
-  }
-}
+export type oTls = NativeOptions
 
 export const defaultOutTls: oTls = {
   alpn: ['h3', 'h2', 'http/1.1'],

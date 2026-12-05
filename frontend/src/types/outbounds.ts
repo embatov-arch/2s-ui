@@ -1,4 +1,3 @@
-
 export const OutTypes = {
   Direct: 'direct',
   SOCKS: 'socks',
@@ -22,23 +21,6 @@ export const OutTypes = {
 }
 
 type OutType = typeof OutTypes[keyof typeof OutTypes]
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 export type Outbound = { type: string; [key: string]: any }
 

@@ -1,6 +1,5 @@
 import { Listen } from "./inbounds"
 
-
 export const SrvTypes = {
   DERP: 'derp',
   Resolved: 'resolved',
@@ -20,15 +19,6 @@ interface SrvBasics extends Listen {
   tag: string
   tls_id: number
 }
-
-
-
-
-
-
-
-
-
 
 export type Srv = SrvBasics & Record<string, any>
 
