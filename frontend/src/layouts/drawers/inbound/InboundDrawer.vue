@@ -53,19 +53,10 @@
           <MHint v-if="proxyWithoutAddrs" style="margin-bottom: 14px;">{{ $t('in.proxyProtocolNoAddrs', { port: inbound.listen_port }) }}</MHint>
           <hr class="form-divider" />
         </template>
-        <Direct v-if="inbound.type == inTypes.Direct" :data="inbound" />
-        <Shadowsocks v-if="inbound.type == inTypes.Shadowsocks" :data="inbound" />
-        <Hysteria v-if="inbound.type == inTypes.Hysteria" :data="inbound" />
-        <Hysteria2 v-if="inbound.type == inTypes.Hysteria2" :data="inbound" />
-        <Naive v-if="inbound.type == inTypes.Naive" direction="in" :data="inbound" />
-        <ShadowTls v-if="inbound.type == inTypes.ShadowTLS" :data="inbound" />
-        <Tuic v-if="inbound.type == inTypes.TUIC" direction="in" :data="inbound" />
-        <Tun v-if="inbound.type == inTypes.Tun" :data="inbound" />
-        <AnyTls v-if="inbound.type == inTypes.AnyTls" direction="in" :data="inbound" />
-        <Mieru v-if="inbound.type == inTypes.Mieru" direction="in" :data="inbound" />
-        <Snell v-if="inbound.type == inTypes.Snell" direction="in" :data="inbound" />
-        <Cloudflared v-if="inbound.type == inTypes.Cloudflared" :data="inbound" />
-        <TProxy v-if="inbound.type == inTypes.TProxy" :inbound="inbound" />
+        <Network v-if="design?.shared.network" :data="inbound" :mb="15" />
+        <component v-if="protocolForm" :is="protocolForm.component" v-bind="protocolForm.props" />
+        <QuicFields v-if="design?.shared.quic" :data="inbound" quic />
+        <UdpNat v-if="design?.shared.udpNat" :data="inbound" />
         <!-- mieru's transport is its own TCP/UDP string, not the V2Ray transport
              object this form edits; switching that on would overwrite it. -->
         <Transport v-if="design?.transportTypes.length" :data="inbound" :available-types="design.transportTypes" />
@@ -73,10 +64,11 @@
         <InTLS v-if="hasTls" :inbound="inbound" :tls-configs="tlsConfigs" />
         <Multiplex v-if="muxAvailable" direction="in" :data="inbound" />
 
-        <template v-if="design?.extraFields.length">
+        <template v-if="design && (design.extraFields.length || design.nestedExtraFields.length)">
           <details style="margin-bottom: 15px;">
             <summary>{{ $t('coreSchema.additional') }}</summary>
-            <CoreExtraField v-for="extra in design.extraFields" :key="inbound.type + '/' + extra.key" :data="inbound" :field="extra" @dirty="setExtraDirty(extra.key, $event)" />
+            <CoreExtraField v-for="extra in design.extraFields" :key="inbound.type + '/' + extra.key" :data="inbound" :field="extra" @dirty="setExtraDirty(extra.field.path, $event)" />
+            <CoreExtraField v-for="extra in design.nestedExtraFields" :key="inbound.type + extra.path" :data="extra.data" :field="extra" @dirty="setExtraDirty(extra.path, $event)" />
           </details>
         </template>
 
@@ -153,12 +145,13 @@
 
 <script lang="ts" setup>
 import Select from '@/components/ui/Select.vue'
-import { computed, ref, watch } from 'vue'
+import { computed, ref, watch, type Component } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Data from '@/store/modules/data'
 import HttpUtils from '@/plugins/httputil'
 import { catalog, type Schema } from '@/core-schema/resolver.mjs'
 import { describeInbound } from '@/core-schema/inbound-design.mjs'
+import { provideInboundFields } from '@/core-schema/inbound-fields'
 import CoreExtraField from '@/core-schema/CoreExtraField.vue'
 import { InTypes, ProxyProtocolTypes, InboundTypesWithUsers, createInbound, Addr, followListenPort } from '@/types/inbounds'
 import { InitUsers, bindableClients, initUsersIncomplete, resolveInitUsers } from '@/types/clients'
@@ -176,6 +169,9 @@ import Ico from '@/components/ui/Ico.vue'
 import IconBtn from '@/components/ui/IconBtn.vue'
 import MHint from '@/components/ui/MHint.vue'
 import Listen from '@/components/forms/out/Listen.vue'
+import Network from '@/components/forms/out/Network.vue'
+import QuicFields from '@/components/forms/out/QuicFields.vue'
+import UdpNat from '@/components/forms/out/UdpNat.vue'
 import Direct from '@/components/forms/in/Direct.vue'
 import Shadowsocks from '@/components/forms/in/Shadowsocks.vue'
 import Hysteria from '@/components/forms/in/Hysteria.vue'
@@ -210,7 +206,6 @@ const emit = defineEmits<{ close: [] }>()
 
 const { t } = useI18n({ useScope: 'global' })
 
-const inTypes = InTypes
 
 // protocol select groups (design extra.jsx) — together they cover the full InTypes set
 const proxyOrder = [
@@ -259,11 +254,26 @@ const HasInData = [
 const inbound = ref<any>(createInbound('direct', { id: 0, tag: '' }))
 const loading = ref(false)
 const nativeSchema = ref<Schema | null>(null)
+provideInboundFields(inbound, nativeSchema)
 const schemaLoading = ref(false)
 const protocols = computed(() => nativeSchema.value ? catalog(nativeSchema.value) : [])
 const proxyTypes = computed(() => proxyOrder.filter(p => protocols.value.includes(p)))
 const localTypes = computed(() => [...localOrder.filter(p => protocols.value.includes(p)), ...protocols.value.filter(p => !proxyOrder.includes(p) && !localOrder.includes(p))])
 const design = computed(() => nativeSchema.value ? describeInbound(nativeSchema.value, inbound.value) : null)
+// Component registry is only presentation, never a protocol-support list.
+const protocolLayouts: Record<string, Component> = {
+  direct: Direct, shadowsocks: Shadowsocks, hysteria: Hysteria,
+  hysteria2: Hysteria2, naive: Naive, shadowtls: ShadowTls, tuic: Tuic,
+  tun: Tun, anytls: AnyTls, mieru: Mieru, snell: Snell,
+  cloudflared: Cloudflared, tproxy: TProxy,
+}
+const protocolForm = computed(() => {
+  const name = design.value?.protocolLayout
+  if (!name || !Object.hasOwn(protocolLayouts, name)) return undefined
+  const props = name === 'tproxy' ? { inbound: inbound.value } :
+    ['naive','tuic','anytls','mieru','snell'].includes(name) ? { data: inbound.value, direction: 'in' } : { data: inbound.value }
+  return { component: protocolLayouts[name], props }
+})
 const dirtyExtra = ref(new Set<string>())
 const setExtraDirty = (key: string, value: boolean) => { if (value) dirtyExtra.value.add(key); else dirtyExtra.value.delete(key) }
 async function loadNativeSchema() {
@@ -284,8 +294,8 @@ const initUsers = ref<InitUsers>({ model: 'none', values: [] })
 
 const isNew = computed(() => props.id == 0)
 const hasInData = computed(() => HasInData.includes(inbound.value.type))
-const hasTls = computed(() => design.value?.has('tls') ?? false)
-const muxAvailable = computed(() => design.value?.has('multiplex') ?? false)
+const hasTls = computed(() => design.value?.components.tls ?? false)
+const muxAvailable = computed(() => design.value?.components.multiplex ?? false)
 
 const sideOptions = computed((): [string | number, string][] => [
   ['s', t('ui.serverSide')],

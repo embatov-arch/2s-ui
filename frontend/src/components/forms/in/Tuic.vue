@@ -2,19 +2,19 @@
   <div>
     <SectionLabel style="margin-bottom: 12px;">TUIC</SectionLabel>
     <div class="grid2">
-      <Field :label="$t('types.tuic.congControl')">
+      <Field v-if="coreHas('congestion_control')" :label="$t('types.tuic.congControl')">
         <Select v-model="data.congestion_control">
-          <option v-for="c in congestion_controls" :key="c" :value="c">{{ c }}</option>
+          <option v-for="c in coreValues('congestion_control', congestion_controls)" :key="c" :value="c">{{ c }}</option>
         </Select>
       </Field>
-      <Field v-if="direction == 'in'" :label="$t('types.tuic.authTimeout') + ' (' + $t('date.s') + ')'">
+      <Field v-if="(direction == 'in') && coreHas('auth_timeout')" :label="$t('types.tuic.authTimeout') + ' (' + $t('date.s') + ')'">
         <input class="input mono" type="number" min="1" v-model.number="auth_timeout" />
       </Field>
     </div>
     <div style="display: flex; gap: 24px; flex-wrap: wrap; margin-bottom: 15px;">
-      <SwitchLabel v-model="zeroRtt" label="Zero-RTT Handshake" />
+      <SwitchLabel v-if="coreHas('zero_rtt_handshake')" v-model="zeroRtt" label="Zero-RTT Handshake" />
     </div>
-    <Field :label="$t('types.tuic.hb') + ' (' + $t('date.s') + ')'">
+    <Field v-if="coreHas('heartbeat')" :label="$t('types.tuic.hb') + ' (' + $t('date.s') + ')'">
       <input class="input mono" type="number" min="1" v-model.number="heartbeat" />
     </Field>
   </div>
@@ -22,6 +22,7 @@
 </template>
 
 <script lang="ts" setup>
+import { useInboundFields } from '@/core-schema/inbound-fields'
 import Select from '@/components/ui/Select.vue'
 import { computed } from 'vue'
 import QuicFields from '@/components/forms/out/QuicFields.vue'
@@ -30,6 +31,7 @@ import SectionLabel from '@/components/ui/SectionLabel.vue'
 import SwitchLabel from '@/components/ui/SwitchLabel.vue'
 
 const props = defineProps<{ data: any; direction?: string }>()
+const { coreHas, coreValues } = useInboundFields(() => props.data)
 
 const congestion_controls = ['cubic', 'new_reno', 'bbr']
 

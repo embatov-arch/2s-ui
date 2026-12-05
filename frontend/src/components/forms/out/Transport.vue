@@ -17,7 +17,7 @@
 
 <script lang="ts" setup>
 import Select from '@/components/ui/Select.vue'
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { TrspTypes, Transport } from '@/types/transport'
 import Field from '@/components/ui/Field.vue'
 import MSwitchRow from '@/components/ui/MSwitchRow.vue'
@@ -36,19 +36,22 @@ const shownTypes = computed(() => {
   return Object.fromEntries(entries)
 })
 
-const transport = computed((): Transport => props.data.transport)
+const transport = computed((): Transport => props.data.transport ?? {})
+const choosingType = ref(false)
+watch(() => props.data, () => { choosingType.value = false })
 
 const tpEnable = computed({
-  get: () => Object.hasOwn(props.data.transport ?? {}, 'type'),
+  get: () => choosingType.value || Object.hasOwn(props.data.transport ?? {}, 'type'),
   set: (v: boolean) => {
-    if (!v) { props.data.transport = {}; return }
+    if (!v) { choosingType.value = false; props.data.transport = {}; return }
     const types = props.availableTypes ?? Object.values(trspTypes)
     const type = types.includes('http') ? 'http' : types.length === 1 ? types[0] : undefined
-    if (type) props.data.transport = { type }
+    if (type) { choosingType.value = false; props.data.transport = { type } }
+    else choosingType.value = true
   },
 })
 const transportType = computed({
   get: () => transport.value.type,
-  set: (v: string) => { props.data.transport = { type: v } },
+  set: (v: string) => { choosingType.value = false; props.data.transport = { type: v } },
 })
 </script>

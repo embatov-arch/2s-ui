@@ -6,33 +6,33 @@
            accepts what the peer asks for. Gated on != 'in' rather than == 'out'
            so a caller that passes no direction keeps them. -->
       <div v-if="direction != 'in'" class="grid2">
-        <Field :label="$t('protocol')">
+        <Field v-if="coreHas('multiplex/protocol')" :label="$t('protocol')">
           <Select v-model="protocol">
             <option value="">{{ $t('none') }}</option>
-            <option value="smux">smux</option>
-            <option value="yamux">yamux</option>
-            <option value="h2mux">h2mux</option>
+            <option v-for="p in coreValues('multiplex/protocol', ['smux', 'yamux', 'h2mux'])" :key="p" :value="p">{{ p }}</option>
+
+
           </Select>
         </Field>
-        <Field :label="$t('mux.maxConn')">
+        <Field v-if="coreHas('multiplex/max_connections')" :label="$t('mux.maxConn')">
           <input class="input mono" type="number" min="0" v-model.number="maxConnections" />
         </Field>
-        <Field :label="$t('mux.minStr')">
+        <Field v-if="coreHas('multiplex/min_streams')" :label="$t('mux.minStr')">
           <input class="input mono" type="number" min="0" v-model.number="minStreams" />
         </Field>
-        <Field :label="$t('mux.maxStr')">
+        <Field v-if="coreHas('multiplex/max_streams')" :label="$t('mux.maxStr')">
           <input class="input mono" type="number" :min="minStreams" v-model.number="maxStreams" />
         </Field>
       </div>
       <div style="display: flex; gap: 20px; flex-wrap: wrap; margin-bottom: 14px;">
-        <SwitchLabel v-model="padding" :label="$t('mux.padding')" />
-        <SwitchLabel v-model="brutalEnable" :label="$t('mux.enableBrutal')" />
+        <SwitchLabel v-if="coreHas('multiplex/padding')" v-model="padding" :label="$t('mux.padding')" />
+        <SwitchLabel v-if="coreHas('multiplex/brutal')" v-model="brutalEnable" :label="$t('mux.enableBrutal')" />
       </div>
       <div v-if="mux?.brutal?.enabled" class="grid2 fade-up">
-        <Field :label="$t('stats.upload') + ' (' + $t('stats.Mbps') + ')'">
+        <Field v-if="coreHas('multiplex/brutal/up_mbps')" :label="$t('stats.upload') + ' (' + $t('stats.Mbps') + ')'">
           <input class="input mono" type="number" min="0" v-model.number="upMbps" />
         </Field>
-        <Field :label="$t('stats.download') + ' (' + $t('stats.Mbps') + ')'">
+        <Field v-if="coreHas('multiplex/brutal/down_mbps')" :label="$t('stats.download') + ' (' + $t('stats.Mbps') + ')'">
           <input class="input mono" type="number" min="0" v-model.number="downMbps" />
         </Field>
       </div>
@@ -41,6 +41,7 @@
 </template>
 
 <script lang="ts" setup>
+import { useInboundFields } from '@/core-schema/inbound-fields'
 import Select from '@/components/ui/Select.vue'
 import { computed } from 'vue'
 import { oMultiplex } from '@/types/multiplex'
@@ -49,6 +50,7 @@ import MSwitchRow from '@/components/ui/MSwitchRow.vue'
 import SwitchLabel from '@/components/ui/SwitchLabel.vue'
 
 const props = defineProps<{ data: any; direction?: string }>()
+const { coreHas, coreValues } = useInboundFields(() => props.data)
 
 const mux = computed((): oMultiplex => props.data.multiplex ?? null)
 

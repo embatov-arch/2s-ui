@@ -5,10 +5,10 @@
     <template v-if="direction === 'in'">
       <div class="grid2">
         <Network :data="data" :mb="15" />
-        <Field :label="$t('types.naive.quicCongestion')">
+        <Field v-if="coreHas('quic_congestion_control')" :label="$t('types.naive.quicCongestion')">
           <Select v-model="quicCongestion">
             <option value="">{{ $t('none') }}</option>
-            <option v-for="c in inbCngs" :key="c.value" :value="c.value">{{ c.title }}</option>
+            <option v-for="c in coreOptions('quic_congestion_control', inbCngs)" :key="c.value" :value="c.value">{{ c.title }}</option>
           </Select>
         </Field>
       </div>
@@ -27,6 +27,7 @@
 </template>
 
 <script lang="ts" setup>
+import { useInboundFields } from '@/core-schema/inbound-fields'
 import Select from '@/components/ui/Select.vue'
 import { computed } from 'vue'
 import Field from '@/components/ui/Field.vue'
@@ -36,6 +37,7 @@ import Network from '../out/Network.vue'
 import Headers from '../out/Headers.vue'
 
 const props = defineProps<{ data: any; direction?: string }>()
+const { coreHas, coreOptions } = useInboundFields(() => props.data)
 
 const inbCngs = [
   { title: 'BBR', value: 'bbr' },

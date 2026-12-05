@@ -3,18 +3,18 @@
     <SectionLabel v-if="direction != 'out_json'" style="margin-bottom: 12px;">Mieru</SectionLabel>
     <!-- Inbound -->
     <template v-if="direction == 'in'">
-      <Field :label="$t('types.mieru.transport')">
+      <Field v-if="coreHas('transport')" :label="$t('types.mieru.transport')">
         <Select class="mono" v-model="transport">
-          <option v-for="t in ['TCP', 'UDP']" :key="t" :value="t">{{ t }}</option>
+          <option v-for="t in coreValues('transport', ['TCP', 'UDP'])" :key="t" :value="t">{{ t }}</option>
         </Select>
       </Field>
-      <MHint>{{ $t('types.mieru.transportHint') }}</MHint>
-      <Field :label="$t('types.mieru.trafficPattern')">
+      <MHint v-if="coreHas('transport')">{{ $t('types.mieru.transportHint') }}</MHint>
+      <Field v-if="coreHas('traffic_pattern')" :label="$t('types.mieru.trafficPattern')">
         <input class="input mono" v-model="trafficPattern" :placeholder="$t('none')" />
       </Field>
-      <MHint>{{ $t('types.mieru.trafficPatternHint') }}</MHint>
+      <MHint v-if="coreHas('traffic_pattern')">{{ $t('types.mieru.trafficPatternHint') }}</MHint>
       <div style="margin-bottom: 15px;">
-        <SwitchLabel v-model="userHint" :label="$t('types.mieru.userHint')" />
+        <SwitchLabel v-if="coreHas('user_hint_is_mandatory')" v-model="userHint" :label="$t('types.mieru.userHint')" />
       </div>
     </template>
     <!-- client side (out_json) -->
@@ -30,6 +30,7 @@
 </template>
 
 <script lang="ts" setup>
+import { useInboundFields } from '@/core-schema/inbound-fields'
 import { computed } from 'vue'
 import Field from '@/components/ui/Field.vue'
 import Select from '@/components/ui/Select.vue'
@@ -38,6 +39,7 @@ import SwitchLabel from '@/components/ui/SwitchLabel.vue'
 import MHint from '@/components/ui/MHint.vue'
 
 const props = defineProps<{ data: any; direction?: string }>()
+const { coreHas, coreValues } = useInboundFields(() => props.data)
 
 // mieru's own level names, as its client and mihomo spell them.
 const multiplexingLevels = ['MULTIPLEXING_OFF', 'MULTIPLEXING_LOW', 'MULTIPLEXING_MIDDLE', 'MULTIPLEXING_HIGH']

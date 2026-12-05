@@ -1,29 +1,31 @@
 <template>
   <!-- Service name on its own row so the two timeouts stay paired; one grid2
        for all three leaves Ping Timeout orphaned on a half row. -->
-  <Field :label="$t('transport.grpcServiceName')">
+  <Field v-if="coreHas('service_name')" :label="$t('transport.grpcServiceName')">
     <input class="input mono" v-model="transport.service_name" />
   </Field>
   <div class="grid2">
-    <Field :label="$t('transport.idleTimeout') + ' (' + $t('date.s') + ')'">
+    <Field v-if="coreHas('idle_timeout')" :label="$t('transport.idleTimeout') + ' (' + $t('date.s') + ')'">
       <input class="input mono" type="number" min="1" v-model.number="idleTimeout" />
     </Field>
-    <Field :label="$t('transport.pingTimeout') + ' (' + $t('date.s') + ')'">
+    <Field v-if="coreHas('ping_timeout')" :label="$t('transport.pingTimeout') + ' (' + $t('date.s') + ')'">
       <input class="input mono" type="number" min="1" v-model.number="pingTimeout" />
     </Field>
   </div>
   <div style="margin-bottom: 14px;">
-    <SwitchLabel v-model="permitWithoutStream" :label="$t('transport.grpcPws')" />
+    <SwitchLabel v-if="coreHas('permit_without_stream')" v-model="permitWithoutStream" :label="$t('transport.grpcPws')" />
   </div>
 </template>
 
 <script lang="ts" setup>
+import { useInboundFields } from '@/core-schema/inbound-fields'
 import { computed } from 'vue'
 import { gRPC } from '@/types/transport'
 import Field from '@/components/ui/Field.vue'
 import SwitchLabel from '@/components/ui/SwitchLabel.vue'
 
 const props = defineProps<{ transport: any }>()
+const { coreHas } = useInboundFields(() => props.transport, 'transport')
 
 const grpc = computed((): gRPC => props.transport ?? {})
 

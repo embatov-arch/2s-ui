@@ -67,7 +67,7 @@ export function catalog(root, node = root) {
 // Optional objects are available, but their child controls are not active until
 // the administrator supplies an object. Unresolved alternatives expose a choice,
 // never fields belonging exclusively to an arbitrary first branch.
-export function resolve(root, config, {maxDepth=32}={}) {
+export function resolve(root, config, {maxDepth=32,node=root}={}) {
   const diagnostics=[]
   function walk(schema,value,path,required,depth) {
     const result={path,required,present:value!==undefined,schema,fields:[],alternatives:[],state:'available'}
@@ -79,7 +79,16 @@ export function resolve(root, config, {maxDepth=32}={}) {
     if(choices.length>1){result.alternatives=matching.map(n=>({constants:fixed(root,n),schema:n}));if(matching.length>1)result.state='choice-required'}
     const maps=matching.map(n=>fields(root,n))
     // Common fields must have identical constraints. Never merge alternatives.
-    const common=[...maps[0]].filter(([k,f])=>maps.every(m=>m.has(k)&&eq(m.get(k),f)))
+    const common=[...maps[0]].flatMap(([k,f])=>{
+      if(!maps.every(m=>m.has(k))) return []
+      if(maps.every(m=>eq(m.get(k),f))) return [[k,f]]
+      const sameName=maps.map(m=>m.get(k))
+      const alternatives=sameName.map(x=>dereference(root,x.schema))
+      if(alternatives.every(x=>obj(x)&&own(x,'const'))) {
+        return [[k,{schema:{anyOf:alternatives},required:sameName.every(x=>x.required)}]]
+      }
+      return []
+    })
     if(obj(value)||required&&value===undefined){
       result.fields=common.map(([k,f])=>walk(f.schema,obj(value)&&own(value,k)?value[k]:undefined,`${path}/${ptr(k)}`,f.required,depth+1))
     }
@@ -92,5 +101,5 @@ export function resolve(root, config, {maxDepth=32}={}) {
     result.activeSchema=matching.length===1?matching[0]:undefined
     return result
   }
-  return {tree:walk(root,config,'',true,0),diagnostics}
+  return {tree:walk(node,config,'',true,0),diagnostics}
 }

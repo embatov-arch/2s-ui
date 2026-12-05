@@ -1,32 +1,33 @@
 <template>
   <div class="grid2">
-    <Field :label="$t('transport.hosts') + ' ' + $t('commaSeparated')">
+    <Field v-if="coreHas('host')" :label="$t('transport.hosts') + ' ' + $t('commaSeparated')">
       <input class="input mono" v-model="hosts" />
     </Field>
-    <Field :label="$t('transport.path')">
+    <Field v-if="coreHas('path')" :label="$t('transport.path')">
       <input class="input mono" v-model="transport.path" />
     </Field>
   </div>
   <!-- Method is on its own row so the two timeouts stay paired; folding all
        five into one grid2 leaves Ping Timeout orphaned on a half row. -->
-  <Field :label="$t('transport.httpMethod')">
+  <Field v-if="coreHas('method')" :label="$t('transport.httpMethod')">
     <Select v-model="method">
       <option value="">{{ $t('none') }}</option>
-      <option v-for="m in methodList" :key="m" :value="m">{{ m }}</option>
+      <option v-for="m in coreValues('method', methodList)" :key="m" :value="m">{{ m }}</option>
     </Select>
   </Field>
   <div class="grid2">
-    <Field :label="$t('transport.idleTimeout') + ' (' + $t('date.s') + ')'">
+    <Field v-if="coreHas('idle_timeout')" :label="$t('transport.idleTimeout') + ' (' + $t('date.s') + ')'">
       <input class="input mono" type="number" min="1" v-model.number="idleTimeout" />
     </Field>
-    <Field :label="$t('transport.pingTimeout') + ' (' + $t('date.s') + ')'">
+    <Field v-if="coreHas('ping_timeout')" :label="$t('transport.pingTimeout') + ' (' + $t('date.s') + ')'">
       <input class="input mono" type="number" min="1" v-model.number="pingTimeout" />
     </Field>
   </div>
-  <Headers :data="transport" />
+  <Headers v-if="coreHas('headers')" :data="transport" />
 </template>
 
 <script lang="ts" setup>
+import { useInboundFields } from '@/core-schema/inbound-fields'
 import Select from '@/components/ui/Select.vue'
 import { computed } from 'vue'
 import { HTTP } from '@/types/transport'
@@ -34,6 +35,7 @@ import Field from '@/components/ui/Field.vue'
 import Headers from '../Headers.vue'
 
 const props = defineProps<{ transport: any }>()
+const { coreHas, coreValues } = useInboundFields(() => props.transport, 'transport')
 
 const methodList = ['POST', 'GET', 'PUT', 'PATCH', 'DELETE']
 

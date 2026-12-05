@@ -2,9 +2,9 @@
   <div>
     <SectionLabel style="margin-bottom: 12px;">Shadowsocks</SectionLabel>
     <div class="grid2">
-      <Field :label="$t('in.ssMethod')">
+      <Field v-if="coreHas('method')" :label="$t('in.ssMethod')">
         <Select v-model="data.method" @change="onMethodChange">
-          <option v-for="m in ssMethods" :key="m" :value="m">{{ m }}</option>
+          <option v-for="m in coreValues('method', ssMethods)" :key="m" :value="m">{{ m }}</option>
         </Select>
       </Field>
       <Network :data="data" :mb="15" />
@@ -12,13 +12,14 @@
     <div style="display: flex; gap: 24px; flex-wrap: wrap; margin-bottom: 15px;">
       <SwitchLabel v-model="data.managed" :label="$t('in.ssManageable')" />
     </div>
-    <Field v-if="data.method != 'none'" :label="$t('types.pw')">
+    <Field v-if="(data.method != 'none') && coreHas('password')" :label="$t('types.pw')">
       <KeyInput v-model="data.password" :title="$t('actions.generate')" @regenerate="changeMethod(data.method)" />
     </Field>
   </div>
 </template>
 
 <script lang="ts" setup>
+import { useInboundFields } from '@/core-schema/inbound-fields'
 import Select from '@/components/ui/Select.vue'
 import RandomUtil from '@/plugins/randomUtil'
 import Field from '@/components/ui/Field.vue'
@@ -28,6 +29,7 @@ import KeyInput from '@/components/ui/KeyInput.vue'
 import Network from '../out/Network.vue'
 
 const props = defineProps<{ data: any }>()
+const { coreHas, coreValues } = useInboundFields(() => props.data)
 
 const ssMethods = [
   'none',

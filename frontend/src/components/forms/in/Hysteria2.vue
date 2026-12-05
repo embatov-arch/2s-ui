@@ -9,67 +9,68 @@
           </Btn>
         </template>
         <div style="display: flex; flex-direction: column; gap: 2px; padding: 5px;">
-          <SwitchLabel v-model="optionObfs" :label="$t('types.hy.obfs')" />
-          <SwitchLabel v-model="optionMasq" label="Masquerade" />
-          <SwitchLabel v-model="optionRealm" :label="$t('types.hy.realm')" />
+          <SwitchLabel v-if="coreHas('obfs')" v-model="optionObfs" :label="$t('types.hy.obfs')" />
+          <SwitchLabel v-if="coreHas('masquerade')" v-model="optionMasq" label="Masquerade" />
+          <SwitchLabel v-if="coreHas('realm')" v-model="optionRealm" :label="$t('types.hy.realm')" />
         </div>
       </Pop>
     </div>
     <div style="display: flex; gap: 24px; flex-wrap: wrap; margin-bottom: 15px;">
-      <SwitchLabel v-model="data.ignore_client_bandwidth" :label="$t('types.hy.ignoreBw')" />
+      <SwitchLabel v-if="coreHas('ignore_client_bandwidth')" v-model="data.ignore_client_bandwidth" :label="$t('types.hy.ignoreBw')" />
     </div>
     <div v-if="!data.ignore_client_bandwidth" class="grid2 fade-up">
-      <Field :label="$t('stats.upload') + ' (' + $t('stats.Mbps') + ')'">
+      <Field v-if="coreHas('up_mbps')" :label="$t('stats.upload') + ' (' + $t('stats.Mbps') + ')'">
         <input class="input mono" type="number" min="0" v-model.number="up_mbps" />
       </Field>
-      <Field :label="$t('stats.download') + ' (' + $t('stats.Mbps') + ')'">
+      <Field v-if="coreHas('down_mbps')" :label="$t('stats.download') + ' (' + $t('stats.Mbps') + ')'">
         <input class="input mono" type="number" min="0" v-model.number="down_mbps" />
       </Field>
     </div>
-    <Field :label="$t('types.hy.bbrProfile')">
+    <Field v-if="coreHas('bbr_profile')" :label="$t('types.hy.bbrProfile')">
       <Select v-model="bbrProfile">
         <option value="">{{ $t('ui.none') }}</option>
-        <option v-for="p in bbrProfiles" :key="p" :value="p">{{ p }}</option>
+        <option v-for="p in coreValues('bbr_profile', bbrProfiles)" :key="p" :value="p">{{ p }}</option>
       </Select>
     </Field>
-    <Hysteria2Obfs v-if="data.obfs != undefined" :data="data" />
-    <template v-if="data.masquerade != undefined">
+    <Hysteria2Obfs v-if="coreHas('obfs') && data.obfs != undefined" :data="data" />
+    <template v-if="coreHas('masquerade') && data.masquerade != undefined">
       <SectionLabel style="margin-bottom: 12px;">Hysteria2 Masquerade</SectionLabel>
       <Field :label="$t('type')">
         <Select v-model="masqueradeType">
-          <option v-for="m in masqTypes" :key="m.value" :value="m.value">{{ m.title }}</option>
+          <option v-for="m in coreOptions('masquerade/type', masqTypes, true)" :key="m.value" :value="m.value">{{ m.title }}</option>
         </Select>
       </Field>
       <Field v-if="masqueradeType == ''" label="HTTP3 server on auth fails">
         <input class="input mono" placeholder="file:///var/www | http://127.0.0.1:8080" v-model="data.masquerade" />
       </Field>
-      <Field v-if="masqueradeType == 'file'" label="File server root directory">
+      <Field v-if="(masqueradeType == 'file') && coreHas('masquerade/directory')" label="File server root directory">
         <input class="input mono" placeholder="/var/www" v-model="data.masquerade.directory" />
       </Field>
       <template v-if="masqueradeType == 'proxy'">
-        <Field label="Target URL">
+        <Field v-if="coreHas('masquerade/url')" label="Target URL">
           <input class="input mono" placeholder="http://example.com:8080" v-model="data.masquerade.url" />
         </Field>
         <div style="display: flex; gap: 24px; flex-wrap: wrap; margin-bottom: 15px;">
-          <SwitchLabel v-model="data.masquerade.rewrite_host" label="Rewrite Host" />
+          <SwitchLabel v-if="coreHas('masquerade/rewrite_host')" v-model="data.masquerade.rewrite_host" label="Rewrite Host" />
         </div>
       </template>
       <template v-if="masqueradeType == 'string'">
-        <Field label="HTTP Code">
+        <Field v-if="coreHas('masquerade/status_code')" label="HTTP Code">
           <input class="input mono" type="number" min="100" max="599" v-model.number="data.masquerade.status_code" />
         </Field>
-        <Field label="Content">
+        <Field v-if="coreHas('masquerade/content')" label="Content">
           <input class="input" v-model="data.masquerade.content" />
         </Field>
-        <Headers :data="data.masquerade" />
+        <Headers v-if="coreHas('masquerade/headers')" :data="data.masquerade" />
       </template>
     </template>
-    <Hysteria2Realm v-if="data.realm != undefined" :data="data" />
+    <Hysteria2Realm v-if="coreHas('realm') && data.realm != undefined" :data="data" />
   </div>
   <QuicFields :data="data" quic />
 </template>
 
 <script lang="ts" setup>
+import { useInboundFields } from '@/core-schema/inbound-fields'
 import Select from '@/components/ui/Select.vue'
 import { computed } from 'vue'
 import QuicFields from '@/components/forms/out/QuicFields.vue'
@@ -86,6 +87,7 @@ import Hysteria2Realm from '../out/Hysteria2Realm.vue'
 import { bbrProfiles, createHysteria2Realm } from '@/types/hysteria2'
 
 const props = defineProps<{ data: any }>()
+const { coreHas, coreValues, coreOptions } = useInboundFields(() => props.data)
 const { t } = useI18n({ useScope: 'global' })
 
 const masqTypes = computed(() => [

@@ -3,7 +3,7 @@
     <SectionLabel v-if="direction != 'out_json'" style="margin-bottom: 12px;">AnyTls</SectionLabel>
     <!-- Inbound -->
     <template v-if="direction == 'in'">
-      <Field label="Padding scheme">
+      <Field v-if="coreHas('padding_scheme')" label="Padding scheme">
         <textarea class="input mono" rows="9" v-model="padding_scheme"></textarea>
       </Field>
     </template>
@@ -25,11 +25,13 @@
 </template>
 
 <script lang="ts" setup>
+import { useInboundFields } from '@/core-schema/inbound-fields'
 import { computed } from 'vue'
 import Field from '@/components/ui/Field.vue'
 import SectionLabel from '@/components/ui/SectionLabel.vue'
 
 const props = defineProps<{ data: any; direction?: string }>()
+const { coreHas } = useInboundFields(() => props.data)
 
 const padding_scheme = computed({
   get: (): string => (props.data.padding_scheme?.length > 0 ? props.data.padding_scheme.join('\n') : ''),

@@ -1,40 +1,41 @@
 <template>
   <div>
-    <SwitchLabel v-model="show" :label="quic ? 'QUIC' : 'HTTP/2'" />
+    <SwitchLabel v-if="fields.some(coreHas)" v-model="show" :label="quic ? 'QUIC' : 'HTTP/2'" />
     <template v-if="show">
       <div class="grid2" style="margin-top: 12px;">
-        <Field :label="$t('quic.idleTimeout')">
+        <Field v-if="coreHas('idle_timeout')" :label="$t('quic.idleTimeout')">
           <input class="input mono" v-model="idleTimeout" placeholder="30s" />
         </Field>
-        <Field :label="$t('quic.keepAlive')">
+        <Field v-if="coreHas('keep_alive_period')" :label="$t('quic.keepAlive')">
           <input class="input mono" v-model="keepAlivePeriod" placeholder="0s" />
         </Field>
       </div>
       <!-- Byte sizes take a plain number or a string with a unit, e.g. 8mb. -->
       <div class="grid2">
-        <Field :label="$t('quic.streamWindow')">
+        <Field v-if="coreHas('stream_receive_window')" :label="$t('quic.streamWindow')">
           <input class="input mono" v-model="streamReceiveWindow" placeholder="8mb" />
         </Field>
-        <Field :label="$t('quic.connectionWindow')">
+        <Field v-if="coreHas('connection_receive_window')" :label="$t('quic.connectionWindow')">
           <input class="input mono" v-model="connectionReceiveWindow" placeholder="16mb" />
         </Field>
       </div>
       <div class="grid2">
-        <Field :label="$t('quic.maxStreams')">
+        <Field v-if="coreHas('max_concurrent_streams')" :label="$t('quic.maxStreams')">
           <input class="input mono" type="number" min="0" v-model.number="maxConcurrentStreams" />
         </Field>
-        <Field v-if="quic" :label="$t('quic.initialPacketSize')">
+        <Field v-if="(quic) && coreHas('initial_packet_size')" :label="$t('quic.initialPacketSize')">
           <input class="input mono" type="number" min="0" v-model.number="initialPacketSize" />
         </Field>
       </div>
       <div v-if="quic" style="display: flex; gap: 20px; flex-wrap: wrap; margin-bottom: 14px;">
-        <SwitchLabel v-model="disableMtu" :label="$t('quic.disableMtuDiscovery')" />
+        <SwitchLabel v-if="coreHas('disable_path_mtu_discovery')" v-model="disableMtu" :label="$t('quic.disableMtuDiscovery')" />
       </div>
     </template>
   </div>
 </template>
 
 <script lang="ts" setup>
+import { useInboundFields } from '@/core-schema/inbound-fields'
 import { computed, ref, watch } from 'vue'
 import Field from '@/components/ui/Field.vue'
 import SwitchLabel from '@/components/ui/SwitchLabel.vue'
@@ -53,6 +54,7 @@ const http2Keys = [
 const quicKeys = ['initial_packet_size', 'disable_path_mtu_discovery']
 
 const props = defineProps<{ data: any; quic?: boolean }>()
+const { coreHas } = useInboundFields(() => props.data)
 
 const fields = computed((): string[] => (props.quic ? http2Keys.concat(quicKeys) : http2Keys))
 
@@ -66,7 +68,7 @@ watch(
 )
 // Turning it off clears what it owns; individual fields are already removed as
 // they are emptied.
-watch(show, (v) => { if (!v) fields.value.forEach((k) => delete props.data[k]) })
+watch(show, (v) => { if (!v) fields.value.filter(coreHas).forEach((k) => delete props.data[k]) })
 
 const text = (key: string) => props.data?.[key] ?? ''
 const setText = (key: string, value: string) => {

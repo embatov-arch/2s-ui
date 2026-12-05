@@ -1,18 +1,20 @@
 <template>
   <div class="grid2">
-    <Field :label="$t('transport.hosts')">
+    <Field v-if="coreHas('host')" :label="$t('transport.hosts')">
       <input class="input mono" v-model="transport.host" />
     </Field>
-    <Field :label="$t('transport.path')">
+    <Field v-if="coreHas('path')" :label="$t('transport.path')">
       <input class="input mono" v-model="transport.path" />
     </Field>
   </div>
-  <Headers :data="transport" />
+  <Headers v-if="coreHas('headers')" :data="transport" />
 </template>
 
 <script lang="ts" setup>
+import { useInboundFields } from '@/core-schema/inbound-fields'
 import Field from '@/components/ui/Field.vue'
 import Headers from '../Headers.vue'
 
-defineProps<{ transport: any }>()
+const props = defineProps<{ transport: any }>()
+const { coreHas } = useInboundFields(() => props.transport, 'transport')
 </script>

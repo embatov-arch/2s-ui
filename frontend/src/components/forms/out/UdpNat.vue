@@ -1,18 +1,18 @@
 <template>
   <div>
-    <SwitchLabel v-model="show" :label="$t('udpNat.title')" />
+    <SwitchLabel v-if="KEYS.some(coreHas)" v-model="show" :label="$t('udpNat.title')" />
     <div v-if="show" class="grid2" style="margin-top: 12px;">
-      <Field :label="$t('udpNat.mapping')" :mb="0">
+      <Field v-if="coreHas('udp_mapping')" :label="$t('udpNat.mapping')" :mb="0">
         <Select v-model="mapping">
-          <option v-for="b in behaviors" :key="b" :value="b">{{ b }}</option>
+          <option v-for="b in coreValues('udp_mapping', behaviors)" :key="b" :value="b">{{ b }}</option>
         </Select>
       </Field>
-      <Field :label="$t('udpNat.filtering')" :mb="0">
+      <Field v-if="coreHas('udp_filtering')" :label="$t('udpNat.filtering')" :mb="0">
         <Select v-model="filtering">
-          <option v-for="b in behaviors" :key="b" :value="b">{{ b }}</option>
+          <option v-for="b in coreValues('udp_filtering', behaviors)" :key="b" :value="b">{{ b }}</option>
         </Select>
       </Field>
-      <Field :label="$t('udpNat.max')" :mb="0">
+      <Field v-if="coreHas('udp_nat_max')" :label="$t('udpNat.max')" :mb="0">
         <input class="input mono" type="number" min="0" :value="data.udp_nat_max ?? 0" @input="setMax" />
       </Field>
     </div>
@@ -20,6 +20,7 @@
 </template>
 
 <script lang="ts" setup>
+import { useInboundFields } from '@/core-schema/inbound-fields'
 import Select from '@/components/ui/Select.vue'
 import { computed, ref, watch } from 'vue'
 import Field from '@/components/ui/Field.vue'
@@ -34,6 +35,7 @@ const behaviors = ['endpoint_independent', 'address_dependent', 'address_and_por
 const KEYS = ['udp_mapping', 'udp_filtering', 'udp_nat_max']
 
 const props = defineProps<{ data: any }>()
+const { coreHas, coreValues } = useInboundFields(() => props.data)
 
 // Revealing the group writes nothing, so clearing the last field does not make
 // the section collapse under the operator mid-edit.
@@ -43,7 +45,7 @@ watch(
   () => { show.value = KEYS.some((k) => props.data?.[k] != undefined) },
   { immediate: true },
 )
-watch(show, (v) => { if (!v) KEYS.forEach((k) => delete props.data[k]) })
+watch(show, (v) => { if (!v) KEYS.filter(coreHas).forEach((k) => delete props.data[k]) })
 
 const behavior = (key: string) =>
   computed({

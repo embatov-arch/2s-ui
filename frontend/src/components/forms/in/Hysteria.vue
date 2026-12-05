@@ -2,14 +2,14 @@
   <div>
     <SectionLabel style="margin-bottom: 12px;">Hysteria</SectionLabel>
     <div class="grid2">
-      <Field :label="$t('stats.upload') + ' (' + $t('stats.Mbps') + ')'">
+      <Field v-if="coreHas('up_mbps')" :label="$t('stats.upload') + ' (' + $t('stats.Mbps') + ')'">
         <input class="input mono" type="number" v-model.number="up_mbps" />
       </Field>
-      <Field :label="$t('stats.download') + ' (' + $t('stats.Mbps') + ')'">
+      <Field v-if="coreHas('down_mbps')" :label="$t('stats.download') + ' (' + $t('stats.Mbps') + ')'">
         <input class="input mono" type="number" min="0" v-model.number="down_mbps" />
       </Field>
     </div>
-    <Field :label="$t('types.hy.obfs')">
+    <Field v-if="coreHas('obfs')" :label="$t('types.hy.obfs')">
       <input class="input mono" v-model="data.obfs" />
     </Field>
     <!-- recv_window_conn / recv_window_client / max_conn_client /
@@ -21,12 +21,14 @@
 </template>
 
 <script lang="ts" setup>
+import { useInboundFields } from '@/core-schema/inbound-fields'
 import { computed } from 'vue'
 import Field from '@/components/ui/Field.vue'
 import SectionLabel from '@/components/ui/SectionLabel.vue'
 import QuicFields from '@/components/forms/out/QuicFields.vue'
 
 const props = defineProps<{ data: any }>()
+const { coreHas } = useInboundFields(() => props.data)
 
 const down_mbps = computed({
   get: (): any => (props.data.down_mbps ? props.data.down_mbps : 0),

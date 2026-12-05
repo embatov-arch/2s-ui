@@ -11,7 +11,7 @@ export interface ResolvedField {
 }
 export function dereference(root: Schema, node: Schema, seen?: Set<string>): Schema
 export function catalog(root: Schema, node?: Schema): string[]
-export function resolve(root: Schema, config: unknown, options?: { maxDepth?: number }): {
+export function resolve(root: Schema, config: unknown, options?: { maxDepth?: number; node?: Schema }): {
   tree: ResolvedField
   diagnostics: { path: string; kind: string; message?: string }[]
 }

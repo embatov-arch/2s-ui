@@ -1,57 +1,57 @@
 <template>
   <div>
     <SectionLabel style="margin-bottom: 12px;">Tun</SectionLabel>
-    <Field :label="$t('types.tun.addr') + ' ' + $t('commaSeparated')">
+    <Field v-if="coreHas('address')" :label="$t('types.tun.addr') + ' ' + $t('commaSeparated')">
       <input class="input mono" placeholder="172.18.0.1/30" v-model="addrs" />
     </Field>
     <div class="grid2">
-      <Field :label="$t('types.tun.ifName')">
+      <Field v-if="coreHas('interface_name')" :label="$t('types.tun.ifName')">
         <input class="input mono" placeholder="tun0" v-model="ifName" />
       </Field>
-      <Field label="MTU">
+      <Field v-if="coreHas('mtu')" label="MTU">
         <input class="input mono" type="number" v-model.number="data.mtu" />
       </Field>
     </div>
     <div class="grid2">
-      <Field :label="'UDP timeout' + ' (' + $t('date.m') + ')'">
+      <Field v-if="coreHas('udp_timeout')" :label="'UDP timeout' + ' (' + $t('date.m') + ')'">
         <input class="input mono" type="number" min="1" v-model.number="udpTimeout" />
       </Field>
-      <Field label="Stack">
+      <Field v-if="coreHas('stack')" label="Stack">
         <Select v-model="data.stack">
-          <option v-for="s in ['system', 'gvisor', 'mixed']" :key="s" :value="s">{{ s }}</option>
+          <option v-for="s in coreValues('stack', ['system', 'gvisor', 'mixed'])" :key="s" :value="s">{{ s }}</option>
         </Select>
       </Field>
     </div>
     <div style="display: flex; gap: 24px; flex-wrap: wrap; margin-bottom: 15px;">
-      <SwitchLabel v-model="autoRoute" label="Auto Route" />
+      <SwitchLabel v-if="coreHas('auto_route')" v-model="autoRoute" label="Auto Route" />
     </div>
     <div v-if="autoRoute" class="fade-up" style="display: flex; gap: 24px; flex-wrap: wrap; margin-bottom: 15px;">
-      <SwitchLabel v-model="autoRedirect" label="Auto Redirect" />
-      <SwitchLabel v-model="strictRoute" label="Strict Route" />
-      <SwitchLabel v-if="data.auto_redirect" v-model="excludeMptcp" :label="$t('types.tun.excludeMptcp')" />
+      <SwitchLabel v-if="coreHas('auto_redirect')" v-model="autoRedirect" label="Auto Redirect" />
+      <SwitchLabel v-if="coreHas('strict_route')" v-model="strictRoute" label="Strict Route" />
+      <SwitchLabel v-if="(data.auto_redirect) && coreHas('exclude_mptcp')" v-model="excludeMptcp" :label="$t('types.tun.excludeMptcp')" />
     </div>
-    <Field v-if="autoRoute && data.auto_redirect" :label="$t('types.tun.fallbackRuleIndex')">
+    <Field v-if="(autoRoute && data.auto_redirect) && coreHas('auto_redirect_iproute2_fallback_rule_index')" :label="$t('types.tun.fallbackRuleIndex')">
       <input class="input mono" type="number" min="0" v-model.number="fallbackRuleIndex" />
     </Field>
     <!-- hijack, the default, now also sets the platform's interface DNS and
          installs platform-level hijacking; native leaves both to the system.
          dns_address is what hijack answers on. -->
     <div class="grid2">
-      <Field :label="$t('types.tun.dnsMode')">
+      <Field v-if="coreHas('dns_mode')" :label="$t('types.tun.dnsMode')">
         <Select v-model="dnsMode">
           <option value="">{{ $t('ui.none') }}</option>
-          <option v-for="m in dnsModes" :key="m" :value="m">{{ m }}</option>
+          <option v-for="m in coreValues('dns_mode', dnsModes)" :key="m" :value="m">{{ m }}</option>
         </Select>
       </Field>
-      <Field v-if="dnsMode !== 'disabled'" :label="$t('types.tun.dnsAddress') + ' ' + $t('commaSeparated')">
+      <Field v-if="(dnsMode !== 'disabled') && coreHas('dns_address')" :label="$t('types.tun.dnsAddress') + ' ' + $t('commaSeparated')">
         <input class="input mono" placeholder="172.18.0.2" v-model="dnsAddress" />
       </Field>
     </div>
     <div class="grid2">
-      <Field :label="$t('types.tun.includeMac') + ' ' + $t('commaSeparated')">
+      <Field v-if="coreHas('include_mac_address')" :label="$t('types.tun.includeMac') + ' ' + $t('commaSeparated')">
         <input class="input mono" placeholder="00:11:22:33:44:55" v-model="includeMac" />
       </Field>
-      <Field :label="$t('types.tun.excludeMac') + ' ' + $t('commaSeparated')">
+      <Field v-if="coreHas('exclude_mac_address')" :label="$t('types.tun.excludeMac') + ' ' + $t('commaSeparated')">
         <input class="input mono" placeholder="00:11:22:33:44:55" v-model="excludeMac" />
       </Field>
     </div>
@@ -60,6 +60,7 @@
 </template>
 
 <script lang="ts" setup>
+import { useInboundFields } from '@/core-schema/inbound-fields'
 import Select from '@/components/ui/Select.vue'
 import { computed } from 'vue'
 import Field from '@/components/ui/Field.vue'
@@ -68,6 +69,7 @@ import SwitchLabel from '@/components/ui/SwitchLabel.vue'
 import UdpNat from '../out/UdpNat.vue'
 
 const props = defineProps<{ data: any }>()
+const { coreHas, coreValues } = useInboundFields(() => props.data)
 
 const dnsModes = ['disabled', 'native', 'hijack']
 
@@ -94,8 +96,8 @@ const autoRoute = computed({
   get: (): boolean => props.data.auto_route ?? false,
   set: (v: boolean) => {
     props.data.auto_route = v
-    props.data.auto_redirect = v ? false : undefined
-    props.data.strict_route = v ? false : undefined
+    if (coreHas('auto_redirect')) props.data.auto_redirect = v ? false : undefined
+    if (coreHas('strict_route')) props.data.strict_route = v ? false : undefined
   },
 })
 

@@ -1,5 +1,5 @@
 <template>
-  <Field :label="field.key">
+  <Field :label="field.path ? field.path.slice(1).replaceAll('/', ' › ') : field.key">
     <Select v-if="enumValues.length" :model-value="currentChoice" @update:model-value="selectValue">
       <option value="unset">{{ $t('none') }}</option>
       <option v-for="(item, index) in enumValues" :key="index" :value="String(index)">{{ String(item) }}</option>
@@ -27,11 +27,19 @@ import Select from '@/components/ui/Select.vue'
 import Btn from '@/components/ui/Btn.vue'
 import MHint from '@/components/ui/MHint.vue'
 import type { ResolvedField } from './resolver.mjs'
-const props = defineProps<{ data: Record<string, any>; field: { key: string; field: ResolvedField } }>()
+const props = defineProps<{ data: Record<string, any>; field: { key: string; field: ResolvedField; path?: string; choices?: unknown[] } }>()
 const emit = defineEmits<{ dirty: [value: boolean] }>()
 const schema = computed<Record<string, any>>(() => { const s = props.field.field.activeSchema; return typeof s === 'object' && s !== null ? s : {} })
 const kind = computed(() => schema.value.type)
-const enumValues = computed(() => Array.isArray(schema.value.enum) ? schema.value.enum : [])
+const enumValues = computed(() => {
+  if (props.field.choices !== undefined) return props.field.choices
+  if (Array.isArray(schema.value.enum)) return schema.value.enum
+  const variants = props.field.field.alternatives.map(v => v.schema)
+  if (variants.length && variants.every(v => typeof v === 'object' && v !== null && Object.hasOwn(v,'const'))) {
+    return [...new Set(variants.map(v => (v as Record<string, any>).const))]
+  }
+  return []
+})
 const currentChoice = computed(() => { const i = enumValues.value.findIndex((v: unknown) => Object.is(v, props.data[props.field.key])); return i < 0 ? 'unset' : String(i) })
 const { t } = useI18n()
 const error = ref('')

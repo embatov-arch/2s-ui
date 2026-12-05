@@ -2,12 +2,12 @@
   <div>
     <SectionLabel v-if="direction != 'out_json'" style="margin-bottom: 12px;">Snell</SectionLabel>
     <div class="grid2">
-      <Field :label="$t('types.snell.version')">
+      <Field v-if="coreHas('version')" :label="$t('types.snell.version')">
         <Select v-model="version">
-          <option v-for="v in versions" :key="v.value" :value="v.value">{{ v.title }}</option>
+          <option v-for="v in coreOptions('version', versions)" :key="v.value" :value="v.value">{{ v.title }}</option>
         </Select>
       </Field>
-      <Field :label="$t('types.snell.psk')">
+      <Field v-if="coreHas('psk')" :label="$t('types.snell.psk')">
         <KeyInput v-if="direction == 'in'" v-model="data.psk" :title="$t('actions.generate')" @regenerate="generatePsk" />
         <input v-else class="input mono" v-model="data.psk" />
       </Field>
@@ -19,20 +19,20 @@
     <!-- The version decides which extras apply: v5 inbound / v4 outbound carry
          obfs, v6 carries a mode. -->
     <div v-if="obfsVersion" class="grid2">
-      <Field :label="$t('types.snell.obfsMode')">
+      <Field v-if="coreHas('obfs_mode')" :label="$t('types.snell.obfsMode')">
         <Select v-model="obfsMode">
           <option value="">{{ $t('none') }}</option>
-          <option v-for="o in obfsModes" :key="o.value" :value="o.value">{{ o.title }}</option>
+          <option v-for="o in coreOptions('obfs_mode', obfsModes)" :key="o.value" :value="o.value">{{ o.title }}</option>
         </Select>
       </Field>
-      <Field v-if="direction === 'out'" :label="$t('types.snell.obfsHost')">
+      <Field v-if="(direction === 'out') && coreHas('obfs_host')" :label="$t('types.snell.obfsHost')">
         <input class="input mono" v-model="obfsHost" />
       </Field>
     </div>
-    <Field v-else :label="$t('types.snell.mode')">
+    <Field v-if="(!obfsVersion) && coreHas('mode')" :label="$t('types.snell.mode')">
       <Select v-model="mode">
         <option value="">{{ $t('none') }}</option>
-        <option v-for="m in modes" :key="m.value" :value="m.value">{{ m.title }}</option>
+        <option v-for="m in coreOptions('mode', modes)" :key="m.value" :value="m.value">{{ m.title }}</option>
       </Select>
     </Field>
     <!-- The psk is shared by the whole listener and identifies nobody; the
@@ -46,6 +46,7 @@
 </template>
 
 <script lang="ts" setup>
+import { useInboundFields } from '@/core-schema/inbound-fields'
 import { computed } from 'vue'
 import Field from '@/components/ui/Field.vue'
 import Select from '@/components/ui/Select.vue'
@@ -55,6 +56,7 @@ import MHint from '@/components/ui/MHint.vue'
 import RandomUtil from '@/plugins/randomUtil'
 
 const props = defineProps<{ data: any; direction?: string }>()
+const { coreHas, coreOptions } = useInboundFields(() => props.data)
 
 const obfsModes = [
   { title: 'None', value: 'none' },

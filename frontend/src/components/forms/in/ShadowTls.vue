@@ -2,31 +2,31 @@
   <div>
     <SectionLabel style="margin-bottom: 12px;">ShadowTls</SectionLabel>
     <div class="grid2">
-      <Field :label="$t('version')">
+      <Field v-if="coreHas('version')" :label="$t('version')">
         <Select :disabled="data.id > 0" v-model="version">
-          <option v-for="v in [1, 2, 3]" :key="v" :value="v">{{ v }}</option>
+          <option v-for="v in coreValues('version', [1, 2, 3])" :key="v" :value="v">{{ v }}</option>
         </Select>
       </Field>
-      <Field v-if="data.password != undefined" :label="$t('types.pw')">
+      <Field v-if="(data.password != undefined) && coreHas('password')" :label="$t('types.pw')">
         <input class="input mono" v-model="data.password" />
       </Field>
-      <Field v-if="data.wildcard_sni != undefined" label="Wildcard SNI">
+      <Field v-if="(data.wildcard_sni != undefined) && coreHas('wildcard_sni')" label="Wildcard SNI">
         <Select v-model="data.wildcard_sni">
           <option value="">{{ $t('none') }}</option>
-          <option v-for="w in ['off', 'authed', 'all']" :key="w" :value="w">{{ w }}</option>
+          <option v-for="w in coreValues('wildcard_sni', ['off', 'authed', 'all'])" :key="w" :value="w">{{ w }}</option>
         </Select>
       </Field>
     </div>
     <div class="grid2">
-      <Field :label="$t('types.shdwTls.hs')">
+      <Field v-if="data.handshake && coreHas('handshake/server')" :label="$t('types.shdwTls.hs')">
         <input class="input mono" v-model="data.handshake.server" />
       </Field>
-      <Field :label="$t('out.port')">
+      <Field v-if="data.handshake && coreHas('handshake/server_port')" :label="$t('out.port')">
         <input class="input mono" type="number" min="0" v-model.number="server_port" />
       </Field>
     </div>
-    <Dial :dial="data.handshake" />
-    <template v-if="data.handshake_for_server_name != undefined">
+    <Dial v-if="coreHas('handshake') && data.handshake" :dial="data.handshake" />
+    <template v-if="coreHas('handshake_for_server_name') && data.handshake_for_server_name != undefined">
       <Field :label="$t('types.shdwTls.addHS')">
         <div style="display: flex; gap: 8px;">
           <input class="input mono" style="flex: 1; min-width: 0;" v-model="handshake_server" />
@@ -66,6 +66,7 @@
 </template>
 
 <script lang="ts" setup>
+import { useInboundFields } from '@/core-schema/inbound-fields'
 import Select from '@/components/ui/Select.vue'
 import { computed, ref } from 'vue'
 import Field from '@/components/ui/Field.vue'
@@ -77,6 +78,7 @@ import IconBtn from '@/components/ui/IconBtn.vue'
 import Dial from '../out/Dial.vue'
 
 const props = defineProps<{ data: any }>()
+const { coreHas, coreValues } = useInboundFields(() => props.data)
 
 const handshake_server = ref('')
 

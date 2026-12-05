@@ -2,22 +2,22 @@
   <SectionLabel style="margin-bottom: 12px;">{{ $t('types.hy.realm') }}</SectionLabel>
   <MHint v-if="incomplete" style="margin-bottom: 12px;">{{ $t('types.hy.realmHint') }}</MHint>
   <div class="grid2">
-    <Field :label="$t('types.hy.realmServerUrl')" :mb="0">
+    <Field v-if="coreHas('realm/server_url')" :label="$t('types.hy.realmServerUrl')" :mb="0">
       <input class="input mono" placeholder="https://realm.example.com" v-model="data.realm.server_url" />
     </Field>
-    <Field :label="$t('types.hy.realmId')" :mb="0">
+    <Field v-if="coreHas('realm/realm_id')" :label="$t('types.hy.realmId')" :mb="0">
       <input class="input mono" v-model="data.realm.realm_id" />
     </Field>
-    <Field :label="$t('types.hy.realmToken')" :mb="0">
+    <Field v-if="coreHas('realm/token')" :label="$t('types.hy.realmToken')" :mb="0">
       <input class="input mono" autocomplete="off" v-model="data.realm.token" />
     </Field>
-    <Field :label="$t('types.hy.realmIpVersion')" :hint="$t('types.hy.realmIpVersionHint')" :mb="0">
+    <Field v-if="coreHas('realm/ip_version')" :label="$t('types.hy.realmIpVersion')" :hint="$t('types.hy.realmIpVersionHint')" :mb="0">
       <Select v-model="ipVersion">
-        <option v-for="v in ipVersions" :key="v.value" :value="v.value">{{ v.title }}</option>
+        <option v-for="v in coreOptions('realm/ip_version', ipVersions)" :key="v.value" :value="v.value">{{ v.title }}</option>
       </Select>
     </Field>
   </div>
-  <Field :label="$t('types.hy.stunServers') + ' ' + $t('commaSeparated')" style="margin-top: 12px;">
+  <Field v-if="coreHas('realm/stun_servers')" :label="$t('types.hy.stunServers') + ' ' + $t('commaSeparated')" style="margin-top: 12px;">
     <input class="input mono" placeholder="stun.l.google.com:19302" v-model="stunServers" />
   </Field>
   <!-- Port mapping is refused outright over IPv6 ("port mapping requires
@@ -27,13 +27,13 @@
        leave the config that caused it with nothing here to fix it. -->
   <template v-if="ipVersion !== 6 || portMapping">
     <div style="margin-bottom: 15px;">
-      <SwitchLabel v-model="portMapping" :label="$t('types.hy.portMapping')" />
+      <SwitchLabel v-if="coreHas('realm/port_mapping')" v-model="portMapping" :label="$t('types.hy.portMapping')" />
     </div>
     <div v-if="portMapping" class="grid2">
-      <Field :label="$t('types.hy.portMappingTimeout')" :mb="0">
+      <Field v-if="coreHas('realm/port_mapping/timeout')" :label="$t('types.hy.portMappingTimeout')" :mb="0">
         <input class="input mono" placeholder="5s" v-model="portMappingTimeout" />
       </Field>
-      <Field :label="$t('types.hy.portMappingLifetime')" :mb="0">
+      <Field v-if="coreHas('realm/port_mapping/lifetime')" :label="$t('types.hy.portMappingLifetime')" :mb="0">
         <input class="input mono" placeholder="2m" v-model="portMappingLifetime" />
       </Field>
     </div>
@@ -41,6 +41,7 @@
 </template>
 
 <script lang="ts" setup>
+import { useInboundFields } from '@/core-schema/inbound-fields'
 import Select from '@/components/ui/Select.vue'
 import { computed } from 'vue'
 import Field from '@/components/ui/Field.vue'
@@ -49,6 +50,7 @@ import SwitchLabel from '@/components/ui/SwitchLabel.vue'
 import SectionLabel from '@/components/ui/SectionLabel.vue'
 
 const props = defineProps<{ data: any }>()
+const { coreHas, coreOptions } = useInboundFields(() => props.data)
 
 const ipVersions = [
   { title: 'Auto', value: 0 },

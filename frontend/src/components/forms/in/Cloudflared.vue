@@ -1,47 +1,48 @@
 <template>
   <div>
     <SectionLabel style="margin-bottom: 12px;">Cloudflared</SectionLabel>
-    <Field :label="$t('types.cloudflared.token')">
+    <Field v-if="coreHas('token')" :label="$t('types.cloudflared.token')">
       <input class="input mono" style="font-size: 12px;" v-model="data.token" />
     </Field>
     <div class="grid2">
-      <Field :label="$t('types.cloudflared.protocol')">
+      <Field v-if="coreHas('protocol')" :label="$t('types.cloudflared.protocol')">
         <Select v-model="protocol">
-          <option v-for="p in protocols" :key="p.value" :value="p.value">{{ p.title }}</option>
+          <option v-for="p in coreOptions('protocol', protocols)" :key="p.value" :value="p.value">{{ p.title }}</option>
         </Select>
       </Field>
-      <Field :label="$t('types.cloudflared.haConnections')">
+      <Field v-if="coreHas('ha_connections')" :label="$t('types.cloudflared.haConnections')">
         <input class="input mono" type="number" min="0" v-model.number="haConnections" />
       </Field>
     </div>
     <div class="grid2">
-      <Field :label="$t('types.cloudflared.edgeIpVersion')">
+      <Field v-if="coreHas('edge_ip_version')" :label="$t('types.cloudflared.edgeIpVersion')">
         <Select v-model="edgeIpVersion">
-          <option v-for="e in edgeIpVersions" :key="e.value" :value="e.value">{{ e.title }}</option>
+          <option v-for="e in coreOptions('edge_ip_version', edgeIpVersions)" :key="e.value" :value="e.value">{{ e.title }}</option>
         </Select>
       </Field>
-      <Field :label="$t('types.cloudflared.datagramVersion')">
+      <Field v-if="coreHas('datagram_version')" :label="$t('types.cloudflared.datagramVersion')">
         <Select v-model="datagramVersion">
           <option value="">{{ $t('none') }}</option>
-          <option v-for="d in datagramVersions" :key="d.value" :value="d.value">{{ d.title }}</option>
+          <option v-for="d in coreOptions('datagram_version', datagramVersions)" :key="d.value" :value="d.value">{{ d.title }}</option>
         </Select>
       </Field>
     </div>
     <div class="grid2">
-      <Field :label="$t('types.cloudflared.region')">
+      <Field v-if="coreHas('region')" :label="$t('types.cloudflared.region')">
         <input class="input mono" v-model="region" />
       </Field>
-      <Field :label="$t('types.cloudflared.gracePeriod')">
+      <Field v-if="coreHas('grace_period')" :label="$t('types.cloudflared.gracePeriod')">
         <input class="input mono" v-model="gracePeriod" placeholder="30s" />
       </Field>
     </div>
     <div style="display: flex; gap: 20px; flex-wrap: wrap; margin-bottom: 14px;">
-      <SwitchLabel v-model="postQuantum" :label="$t('types.cloudflared.postQuantum')" />
+      <SwitchLabel v-if="coreHas('post_quantum')" v-model="postQuantum" :label="$t('types.cloudflared.postQuantum')" />
     </div>
   </div>
 </template>
 
 <script lang="ts" setup>
+import { useInboundFields } from '@/core-schema/inbound-fields'
 import { computed } from 'vue'
 import Field from '@/components/ui/Field.vue'
 import Select from '@/components/ui/Select.vue'
@@ -49,6 +50,7 @@ import SectionLabel from '@/components/ui/SectionLabel.vue'
 import SwitchLabel from '@/components/ui/SwitchLabel.vue'
 
 const props = defineProps<{ data: any }>()
+const { coreHas, coreOptions } = useInboundFields(() => props.data)
 
 const protocols = [
   { title: 'Auto', value: 'auto' },
