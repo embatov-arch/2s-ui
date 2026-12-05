@@ -1,34 +1,16 @@
-name: Release 2S-UI
+name: Node Controller AMD64
 
 on:
-  workflow_dispatch:
-  release:
-    types: [published]
   push:
     branches:
-      - main
-    paths:
-      - '.github/workflows/release.yml'
-      - 'frontend/**'
-      - '**.sh'
-      - '**.go'
-      - 'go.mod'
-      - 'go.sum'
-      - 's-ui.service'
-      - 's-ui.openrc'
+      - build/node-controller-v2
 
-# Merging several PRs in a row queues one full matrix per push, and only the last
-# one builds the tree that ships. github.ref already separates a release run
-# (refs/tags/...) from a push run, and the cancel guard is belt-and-braces: a
-# publish must never be cancelled part-way through uploading its assets. The
-# group name has to stay distinct from windows.yml's, or the two would cancel
-# each other.
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name != 'release' }}
 
 permissions:
-  contents: write
+  contents: read
 
 env:
   NODE_VERSION: "25"
@@ -37,7 +19,23 @@ env:
   BOOTLIN_BASE_URL: https://toolchains.bootlin.com/downloads/releases/toolchains
 
 jobs:
+  tests:
+    runs-on: ubuntu-latest
+    env:
+      BUILD_TAGS: with_quic,with_grpc,with_utls,with_acme,with_gvisor,badlinkname,tfogo_checklinkname0,with_tailscale,with_cloudflared,with_openconnect,with_openvpn,with_usbip
+
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Test
+        run: go test -tags "$BUILD_TAGS" -ldflags="-checklinkname=0" ./...
+
   build-frontend:
+    needs: tests
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository (frontend only)
@@ -89,12 +87,6 @@ jobs:
         # also skips the Bootlin toolchain below, which is gated on `naive != true`.
         include:
           - { platform: amd64, arch: amd64, bootlin: x86-64, naive: true }
-          - { platform: arm64, arch: arm64, bootlin: aarch64, naive: true }
-          - { platform: armv7, arch: arm, goarm: "7", bootlin: armv7-eabihf, naive: true }
-          - { platform: armv6, arch: arm, goarm: "6", bootlin: armv6-eabihf, naive: false }
-          - { platform: armv5, arch: arm, goarm: "5", bootlin: armv5-eabi, naive: false }
-          - { platform: "386", arch: "386", bootlin: x86-i686, naive: true }
-          - { platform: s390x, arch: s390x, bootlin: s390x-z13, naive: false }
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -238,43 +230,3 @@ jobs:
           name: s-ui-linux-${{ matrix.platform }}
           path: ./s-ui-linux-${{ matrix.platform }}.tar.gz
           retention-days: 30
-
-      - name: Upload to Release
-        uses: svenstaro/upload-release-action@29e53e917877a24fad85510ded594ab3c9ca12de # 2.11.5
-        if: |
-          github.event_name == 'release' && github.event.action == 'published'
-        with:
-          repo_token: ${{ secrets.GITHUB_TOKEN }}
-          tag: ${{ github.event_name == 'release' && github.event.release.tag_name || github.ref_name }}
-          file: s-ui-linux-${{ matrix.platform }}.tar.gz
-          asset_name: s-ui-linux-${{ matrix.platform }}.tar.gz
-          prerelease: true
-          overwrite: true
-
-  # Publish a single SHA256SUMS covering every release tarball. The panel's
-  # in-place self-update downloads this and verifies the archive against it
-  # before touching the running install, so a tampered download can't run as
-  # root. Must run after every build so the file lists all platforms.
-  checksums:
-    needs: build-linux
-    if: github.event_name == 'release' && github.event.action == 'published'
-    runs-on: ubuntu-latest
-    steps:
-      - name: Download all release tarballs
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: s-ui-linux-*
-          merge-multiple: true
-
-      - name: Generate SHA256SUMS
-        run: sha256sum s-ui-linux-*.tar.gz | tee SHA256SUMS
-
-      - name: Upload SHA256SUMS to Release
-        uses: svenstaro/upload-release-action@29e53e917877a24fad85510ded594ab3c9ca12de # 2.11.5
-        with:
-          repo_token: ${{ secrets.GITHUB_TOKEN }}
-          tag: ${{ github.event.release.tag_name }}
-          file: SHA256SUMS
-          asset_name: SHA256SUMS
-          prerelease: true
-          overwrite: true
