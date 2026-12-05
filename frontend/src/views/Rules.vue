@@ -58,7 +58,7 @@
           </button>
         </template>
       </Pop>
-      <Btn :variant="unchanged ? 'ghost' : 'primary'" sm :loading="loading" :disabled="unchanged" @click="saveConfig">
+      <Btn :variant="unchanged ? 'ghost' : 'primary'" sm :loading="loading" :disabled="unchanged || !valid() || dirty.size > 0" @click="saveConfig">
         <Ico name="check" :size="15" /> {{ $t('actions.save') }}
       </Btn>
     </div>
@@ -70,6 +70,10 @@
     </div>
 
     <template v-if="ready">
+      <details v-if="extraFields.length" class="card panel">
+        <summary>{{ $t('coreSchema.additional') }}</summary>
+        <CoreExtraField v-for="extra in extraFields" :key="extra.field.path" :data="nativeObject" :field="extra" @dirty="setDirty(extra.field.path, $event)" />
+      </details>
       <!-- ===================== routing base config ===================== -->
       <div>
         <SectionLabel>{{ $t('ui.routing') }}</SectionLabel>
@@ -166,6 +170,10 @@
 </template>
 
 <script lang="ts" setup>
+import { useNativeEditor } from '@/core-schema/inbound-fields'
+import CoreExtraField from '@/core-schema/CoreExtraField.vue'
+import { nativeExtraFields } from '@/core-schema/common-design.mjs'
+
 import Select from '@/components/ui/Select.vue'
 import { computed, onBeforeMount, ref, watch } from 'vue'
 import Data from '@/store/modules/data'
@@ -193,6 +201,10 @@ import EmptyState from '@/components/ui/EmptyState.vue'
 const oldConfig = ref({})
 const loading = ref(false)
 const ready = ref(false)
+const nativeObject = computed(() => appConfig.value.route ?? {})
+const {schema, schemaLoading, access, valid, dirty, setDirty} = useNativeEditor('route', nativeObject, () => ready.value, value => ({...value, servers: undefined, rules: undefined, rule_set: undefined}))
+const extraFields = computed(() => nativeExtraFields(access.value, 'rules rule_set final auto_detect_interface default_interface default_mark find_process default_domain_resolver default_network_strategy default_network_type default_fallback_network_type default_fallback_delay'.split(' ')))
+
 const failed = ref(false)
 
 const appConfig = computed((): Config => {
@@ -226,6 +238,7 @@ watch(() => Data().lastLoad, (lu) => { if (lu > 0 && failed.value) init() })
 const unchanged = computed(() => FindDiff.deepCompare(appConfig.value, oldConfig.value))
 
 const saveConfig = async () => {
+  if (!valid() || dirty.value.size) return
   loading.value = true
   const success = await Data().save('config', 'set', appConfig.value)
   if (success) {

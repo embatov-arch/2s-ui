@@ -35,15 +35,6 @@ interface OutboundBasics {
   tag: string
 }
 
-export interface WgPeer {
-  server: string
-  server_port: number
-  public_key: string
-  pre_shared_key?: string
-  allowed_ips?: string[]
-  reserved?: number[]
-}
-
 export interface Direct extends OutboundBasics, Dial {}
 
 export interface SOCKS extends OutboundBasics, Dial {
@@ -84,21 +75,6 @@ export interface Shadowsocks extends OutboundBasics, Dial {
   multiplex?: oMultiplex
   plugin?: string
   plugin_opts?: string
-}
-
-export interface VMESS extends OutboundBasics, Dial {
-  server: string
-  server_port: number
-  uuid: string
-  security?: string
-  alter_id: 0
-  global_padding?: boolean
-  authenticated_length?: boolean
-  network?: "udp" | "tcp"
-  packet_encoding?: string
-  tls?: oTls
-  multiplex?: oMultiplex
-  transport?: Transport
 }
 
 export interface Trojan extends OutboundBasics, Dial {
@@ -289,6 +265,6 @@ export function createOutbound<T extends Outbound>(type: string,json?: Partial<T
   // spreading JSON.parse's `any` would make the literal `any` too and stop
   // TypeScript from checking it.
   const base: Outbound = JSON.parse(JSON.stringify(defaultValues[type] ?? {}))
-  const defaultObject: Outbound = { ...base, ...(json || {}) }
+  const defaultObject: Outbound = { ...base, type, ...(json || {}) }
   return defaultObject
 }

@@ -8,44 +8,44 @@
           <Btn variant="subtle" sm @click="toggle">{{ $t('dial.options') }}</Btn>
         </template>
         <div style="display: flex; flex-direction: column; gap: 2px; padding: 4px;">
-          <div v-if="mode != 'client' || detourTags?.length || dial.detour != undefined" class="pop-item"><SwitchLabel v-model="optionDetour" :label="$t('listen.detour')" /></div>
-          <div v-if="mode != 'client'" class="pop-item"><SwitchLabel v-model="optionBind" :label="$t('dial.bindIf')" /></div>
-          <div v-if="mode != 'client'" class="pop-item"><SwitchLabel v-model="optionIPV4" :label="$t('dial.bindIp4')" /></div>
-          <div v-if="mode != 'client'" class="pop-item"><SwitchLabel v-model="optionIPV6" :label="$t('dial.bindIp6')" /></div>
-          <div v-if="mode != 'client'" class="pop-item"><SwitchLabel v-model="optionBindNoPort" :label="$t('dial.bindNoPort')" /></div>
-          <div v-if="!protocolEditor && mode != 'client'" class="pop-item"><SwitchLabel v-model="optionRM" label="Routing Mark" /></div>
-          <div v-if="mode != 'client'" class="pop-item"><SwitchLabel v-model="optionRA" :label="$t('dial.reuseAddr')" /></div>
-          <div class="pop-item"><SwitchLabel v-model="optionTCP" :label="$t('listen.tcpOptions')" /></div>
-          <div class="pop-item"><SwitchLabel v-model="optionUDP" :label="$t('listen.udpOptions')" /></div>
-          <div class="pop-item"><SwitchLabel v-model="optionCT" :label="$t('dial.connTimeout')" /></div>
-          <div class="pop-item"><SwitchLabel v-model="optionTcpKeepAlive" :label="$t('dial.tcpKeepAlive')" /></div>
-          <div v-if="!protocolEditor && mode != 'client'" class="pop-item"><SwitchLabel v-model="optionDR" :label="$t('dial.domainResolver')" /></div>
+          <div v-if="(mode != 'client' || detourTags?.length || dial.detour != undefined) && coreHas('detour')" class="pop-item"><SwitchLabel v-model="optionDetour" :label="$t('listen.detour')" /></div>
+          <div v-if="(mode != 'client') && coreHas('bind_interface')" class="pop-item"><SwitchLabel v-model="optionBind" :label="$t('dial.bindIf')" /></div>
+          <div v-if="(mode != 'client') && coreHas('inet4_bind_address')" class="pop-item"><SwitchLabel v-model="optionIPV4" :label="$t('dial.bindIp4')" /></div>
+          <div v-if="(mode != 'client') && coreHas('inet6_bind_address')" class="pop-item"><SwitchLabel v-model="optionIPV6" :label="$t('dial.bindIp6')" /></div>
+          <div v-if="(mode != 'client') && coreHas('bind_address_no_port')" class="pop-item"><SwitchLabel v-model="optionBindNoPort" :label="$t('dial.bindNoPort')" /></div>
+          <div v-if="(!protocolEditor && mode != 'client') && coreHas('routing_mark')" class="pop-item"><SwitchLabel v-model="optionRM" label="Routing Mark" /></div>
+          <div v-if="(mode != 'client') && coreHas('reuse_addr')" class="pop-item"><SwitchLabel v-model="optionRA" :label="$t('dial.reuseAddr')" /></div>
+          <div v-if="coreHas('tcp_fast_open') && coreHas('tcp_multi_path')" class="pop-item"><SwitchLabel v-model="optionTCP" :label="$t('listen.tcpOptions')" /></div>
+          <div v-if="coreHas('udp_fragment')" class="pop-item"><SwitchLabel v-model="optionUDP" :label="$t('listen.udpOptions')" /></div>
+          <div v-if="coreHas('connect_timeout')" class="pop-item"><SwitchLabel v-model="optionCT" :label="$t('dial.connTimeout')" /></div>
+          <div v-if="coreHas('disable_tcp_keep_alive') && coreHas('tcp_keep_alive') && coreHas('tcp_keep_alive_interval')" class="pop-item"><SwitchLabel v-model="optionTcpKeepAlive" :label="$t('dial.tcpKeepAlive')" /></div>
+          <div v-if="(!protocolEditor && mode != 'client') && coreHas('domain_resolver')" class="pop-item"><SwitchLabel v-model="optionDR" :label="$t('dial.domainResolver')" /></div>
         </div>
       </Pop>
     </div>
 
     <div class="grid2">
-      <Field v-if="optionDetour" :label="$t('dial.detourText')">
+      <Field v-if="optionDetour && coreHas('detour')" :label="$t('dial.detourText')">
         <Select v-model="dial.detour">
           <option v-for="tag in detourOptions" :key="tag" :value="tag">{{ tag }}</option>
         </Select>
       </Field>
-      <Field v-if="optionBind" :label="$t('dial.bindIf')">
+      <Field v-if="optionBind && coreHas('bind_interface')" :label="$t('dial.bindIf')">
         <input class="input mono" v-model="dial.bind_interface" />
       </Field>
-      <Field v-if="optionIPV4" :label="$t('dial.bindIp4')">
+      <Field v-if="optionIPV4 && coreHas('inet4_bind_address')" :label="$t('dial.bindIp4')">
         <input class="input mono" v-model="dial.inet4_bind_address" />
       </Field>
-      <Field v-if="optionIPV6" :label="$t('dial.bindIp6')">
+      <Field v-if="optionIPV6 && coreHas('inet6_bind_address')" :label="$t('dial.bindIp6')">
         <input class="input mono" v-model="dial.inet6_bind_address" />
       </Field>
-      <Field v-if="!protocolEditor && optionRM" label="Linux Routing Mark">
+      <Field v-if="!protocolEditor && optionRM && coreHas('routing_mark')" label="Linux Routing Mark">
         <input class="input mono" type="number" min="0" v-model.number="routingMark" />
       </Field>
-      <Field v-if="optionCT" :label="$t('dial.connTimeout') + ' (' + $t('date.s') + ')'">
+      <Field v-if="optionCT && coreHas('connect_timeout')" :label="$t('dial.connTimeout') + ' (' + $t('date.s') + ')'">
         <input class="input mono" type="number" min="1" v-model.number="connectTimeout" />
       </Field>
-      <Field v-if="!protocolEditor && optionDR" :label="$t('dial.domainResolver')">
+      <Field v-if="!protocolEditor && optionDR && coreHas('domain_resolver')" :label="$t('dial.domainResolver')">
         <Select v-model="dial.domain_resolver">
           <option v-for="tag in dnsTags" :key="tag" :value="tag">{{ tag }}</option>
         </Select>
@@ -56,14 +56,14 @@
       v-if="optionBindNoPort || optionRA || optionTCP || optionUDP"
       style="display: flex; gap: 20px; flex-wrap: wrap; margin-bottom: 14px;"
     >
-      <SwitchLabel v-if="optionBindNoPort" v-model="bindNoPort" :label="$t('dial.bindNoPort')" />
-      <SwitchLabel v-if="optionRA" v-model="reuseAddr" :label="$t('dial.reuseAddr')" />
-      <SwitchLabel v-if="optionTCP" v-model="tcpFastOpen" label="TCP Fast Open" />
-      <SwitchLabel v-if="optionTCP" v-model="tcpMultiPath" label="TCP Multi Path" />
-      <SwitchLabel v-if="optionUDP" v-model="udpFragment" label="UDP Fragment" />
+      <SwitchLabel v-if="optionBindNoPort && coreHas('bind_address_no_port')" v-model="bindNoPort" :label="$t('dial.bindNoPort')" />
+      <SwitchLabel v-if="optionRA && coreHas('reuse_addr')" v-model="reuseAddr" :label="$t('dial.reuseAddr')" />
+      <SwitchLabel v-if="optionTCP && coreHas('tcp_fast_open')" v-model="tcpFastOpen" label="TCP Fast Open" />
+      <SwitchLabel v-if="optionTCP && coreHas('tcp_multi_path')" v-model="tcpMultiPath" label="TCP Multi Path" />
+      <SwitchLabel v-if="optionUDP && coreHas('udp_fragment')" v-model="udpFragment" label="UDP Fragment" />
     </div>
 
-    <template v-if="optionTcpKeepAlive">
+    <template v-if="optionTcpKeepAlive && coreHas('disable_tcp_keep_alive') && coreHas('tcp_keep_alive') && coreHas('tcp_keep_alive_interval')">
       <div style="margin-bottom: 12px;">
         <SwitchLabel v-model="disableTcpKeepAlive" :label="$t('dial.disableTcpKeepAlive')" />
       </div>
@@ -81,6 +81,7 @@
 
 <script lang="ts" setup>
 import Select from '@/components/ui/Select.vue'
+import { useInboundFields } from '@/core-schema/inbound-fields'
 import { computed, inject } from 'vue'
 import Data from '@/store/modules/data'
 import Field from '@/components/ui/Field.vue'
@@ -102,6 +103,7 @@ const props = defineProps<{ dial: any; mode?: string; detourTags?: string[] }>()
 
 const protocolEditor = inject<boolean>('protocol-editor', false)
 const d = () => props.dial
+const { coreHas } = useInboundFields(d)
 
 const outTags = computed(() => props.detourTags ?? Data().outboundTags)
 // A detour whose target was deleted or renamed stays listed, so the field

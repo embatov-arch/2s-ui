@@ -7,20 +7,22 @@
     :sub="$t('ui.rsSub')"
     :save-label="isNew ? $t('ui.create') : $t('actions.save')"
     :width="500"
+    :loading="schemaLoading"
     @close="$emit('close')"
     @save="saveChanges"
   >
+    <MHint v-if="!schema && !schemaLoading">{{ $t('coreSchema.unavailable') }}</MHint>
+    <template v-if="schema">
     <Field :label="$t('objects.tag')">
       <input class="input mono" v-model="form.tag" placeholder="geosite-ads" />
     </Field>
 
     <!-- local / remote -->
-    <Segmented v-model="kind" block :options="[['local', $t('ruleset.local')], ['remote', $t('ruleset.remote')]]" />
+    <Segmented v-model="kind" block :options="typeOptions" />
 
-    <Field :label="$t('ruleset.format')">
+    <Field v-if="coreHas('format')" :label="$t('ruleset.format')">
       <Select v-model="form.format">
-        <option value="source">source</option>
-        <option value="binary">binary</option>
+        <option v-for="value in formats" :key="value" :value="value">{{ value }}</option>
       </Select>
     </Field>
 
@@ -52,10 +54,19 @@
         <input class="input mono" type="number" min="0" v-model.number="updateIntervals" />
       </Field>
     </template>
+    <details v-if="extraFields.length" style="margin-top: 16px;">
+      <summary>{{ $t('coreSchema.additional') }}</summary>
+      <CoreExtraField v-for="extra in extraFields" :key="form.type + extra.field.path" :data="form" :field="extra" @dirty="setDirty(extra.field.path, $event)" />
+    </details>
+    </template>
   </MDrawer>
 </template>
 
 <script lang="ts" setup>
+import { useNativeEditor } from '@/core-schema/inbound-fields'
+import CoreExtraField from '@/core-schema/CoreExtraField.vue'
+import { nativeExtraFields } from '@/core-schema/common-design.mjs'
+import MHint from '@/components/ui/MHint.vue'
 import Select from '@/components/ui/Select.vue'
 import { computed, ref, watch } from 'vue'
 import MDrawer from '@/components/ui/MDrawer.vue'
@@ -77,6 +88,10 @@ const emit = defineEmits<{ close: []; save: [data: ruleset] }>()
 const isNew = computed(() => props.index === -1)
 
 const form = ref<ruleset>(<ruleset>{})
+const { schema, schemaLoading, protocols, access, coreHas, validType, dirty, setDirty } = useNativeEditor('rule-set', form, () => props.open)
+const formats = computed(() => (access.value?.choices('format') ?? []).filter((v): v is string => typeof v === 'string'))
+const typeOptions = computed((): [string | number,string][] => protocols.value.filter(v=>v==='local'||v==='remote').map(v => [v, t('ruleset.'+v)]))
+const extraFields = computed(() => nativeExtraFields(access.value, ['type','tag','format', ...(form.value.type === 'local' ? ['path'] : ['url','initial_path','http_client','update_interval'])]))
 
 function init() {
   if (props.index !== -1) {
@@ -92,6 +107,8 @@ watch(() => props.open, (v) => { if (v) init() })
 const kind = computed({
   get: () => form.value.type,
   set: (type) => {
+    if (!protocols.value.includes(String(type))) return
+    dirty.value.clear()
     const was = form.value.type
     form.value.type = <'local' | 'remote'>type
     if (type === 'local') {
@@ -146,6 +163,7 @@ const updateIntervals = computed({
 })
 
 function saveChanges() {
+  if (!validType() || dirty.value.size) return
   emit('save', form.value)
 }
 </script>

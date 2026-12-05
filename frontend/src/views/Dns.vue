@@ -33,7 +33,7 @@
       <Btn variant="primary" sm @click="showDnsRuleDrawer(-1)">
         <Ico name="plus" :size="15" /> {{ $t('ui.addDnsRule') }}
       </Btn>
-      <Btn :variant="unchanged ? 'ghost' : 'primary'" sm :loading="loading" :disabled="unchanged" @click="saveConfig">
+      <Btn :variant="unchanged ? 'ghost' : 'primary'" sm :loading="loading" :disabled="unchanged || !valid() || dirty.size > 0" @click="saveConfig">
         <Ico name="check" :size="15" /> {{ $t('actions.save') }}
       </Btn>
     </div>
@@ -45,6 +45,10 @@
     </div>
 
     <template v-if="ready">
+      <details v-if="extraFields.length" class="card panel">
+        <summary>{{ $t('coreSchema.additional') }}</summary>
+        <CoreExtraField v-for="extra in extraFields" :key="extra.field.path" :data="nativeObject" :field="extra" @dirty="setDirty(extra.field.path, $event)" />
+      </details>
       <!-- ===================== dns base config ===================== -->
       <div>
         <SectionLabel>{{ $t('ui.basics') }}</SectionLabel>
@@ -156,6 +160,10 @@
 </template>
 
 <script lang="ts" setup>
+import { useNativeEditor } from '@/core-schema/inbound-fields'
+import CoreExtraField from '@/core-schema/CoreExtraField.vue'
+import { nativeExtraFields } from '@/core-schema/common-design.mjs'
+
 import Select from '@/components/ui/Select.vue'
 import { computed, onBeforeMount, ref, watch } from 'vue'
 import Data from '@/store/modules/data'
@@ -180,6 +188,10 @@ import EmptyState from '@/components/ui/EmptyState.vue'
 const oldConfig = ref(<any>{})
 const loading = ref(false)
 const ready = ref(false)
+const nativeObject = computed(() => appConfig.value.dns ?? {})
+const {schema, schemaLoading, access, valid, dirty, setDirty} = useNativeEditor('dns', nativeObject, () => ready.value, value => ({...value, servers: undefined, rules: undefined, rule_set: undefined}))
+const extraFields = computed(() => nativeExtraFields(access.value, 'servers rules final strategy disable_cache disable_expire independent_cache cache_capacity reverse_mapping client_subnet'.split(' ')))
+
 const failed = ref(false)
 
 const appConfig = computed((): Config => {
@@ -219,6 +231,7 @@ watch(() => Data().lastLoad, (lu) => { if (lu > 0 && failed.value) init() })
 const unchanged = computed(() => FindDiff.deepCompare(appConfig.value.dns, oldConfig.value.dns))
 
 const saveConfig = async () => {
+  if (!valid() || dirty.value.size) return
   loading.value = true
   const success = await Data().save('config', 'set', appConfig.value)
   if (success) {
@@ -259,7 +272,7 @@ const ruleSets = computed((): string[] => {
 })
 
 /* ---------------- dns base fields ---------------- */
-const strategies = ['prefer_ipv4', 'prefer_ipv6', 'ipv4_only', 'ipv6_only']
+const strategies = computed(() => (access.value?.choices('strategy') ?? []).filter(v=>typeof v==='string' && v))
 
 const finalDns = computed({
   get() { return dns.value?.final ?? '' },

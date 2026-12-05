@@ -47,7 +47,9 @@ function shape(root,n,v) {
   const types = Array.isArray(n.type)?n.type:n.type?[n.type]:[]
   if (types.length && !types.includes(type) && !(type==='integer'&&types.includes('number'))) return false
   // Missing values are not mismatches: forms can be incomplete.
-  return !obj(v) || Object.entries(fixed(root,n)).every(([k,x])=>!own(v,k)||eq(v[k],x))
+  if (!obj(v)) return true
+  if (own(v,'type') && n.properties?.type && !shape(root,dereference(root,n.properties.type),v.type)) return false
+  return Object.entries(fixed(root,n)).every(([k,x])=>!own(v,k)||eq(v[k],x))
 }
 function fields(root,n) {
   if (!obj(n)) return new Map()
@@ -60,7 +62,13 @@ function fields(root,n) {
 export function catalog(root, node = root) {
   const list = variants(root,node)
   const names = new Set()
-  for(const branch of list){const t=fixed(root,branch).type;if(typeof t==='string')names.add(t)}
+  for(const branch of list){
+    const t=fixed(root,branch).type
+    if(typeof t==='string' && t)names.add(t)
+    const typeField=fields(root,branch).get('type')
+    const values=typeField ? dereference(root,typeField.schema)?.enum : undefined
+    for(const value of values??[]) if(typeof value==='string' && value)names.add(value)
+  }
   return [...names].sort()
 }
 

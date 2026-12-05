@@ -1,11 +1,12 @@
-import { computed, inject, provide, type InjectionKey, type Ref } from 'vue'
+import { computed, inject, provide, ref, watch, type InjectionKey, type Ref } from 'vue'
 import { fieldAccess, type FieldAccess } from './field-access.mjs'
-import type { Schema } from './resolver.mjs'
+import { catalog, type Schema } from './resolver.mjs'
+import HttpUtils from '@/plugins/httputil'
 
-type Context = { data: Ref<any>; access: Readonly<Ref<FieldAccess | undefined>> }
+type Context = { data: Readonly<Ref<any>>; access: Readonly<Ref<FieldAccess | undefined>> }
 const key: InjectionKey<Context> = Symbol('inbound-native-fields')
-export function provideInboundFields(data: Ref<any>, schema: Ref<Schema | null>) {
-  provide(key, { data, access: computed(() => schema.value ? fieldAccess(schema.value, data.value) : undefined) })
+export function provideInboundFields(data: Readonly<Ref<any>>, schema: Ref<Schema | null>, normalize: (value: any) => any = value => value) {
+  provide(key, { data, access: computed(() => schema.value ? fieldAccess(schema.value, normalize(data.value)) : undefined) })
 }
 // Shared widgets also render outbounds and generated client configs. Those
 // callers retain their old behavior, even under the same InboundDrawer.
@@ -48,4 +49,32 @@ export function useInboundFields(data: () => any, prefix = '') {
     return [...fallback.filter(v => types.includes(v)), ...types.filter(v => !fallback.includes(v))]
   }
   return { coreHas, coreValues, coreOptions, coreTypes, hasNativeFields: computed(() => !!current.value) }
+}
+
+
+export function useNativeEditor(section: string, data: Readonly<Ref<any>>, opened: () => boolean, normalize: (value: any) => any = value => value) {
+  const schema = ref<Schema | null>(null)
+  const schemaLoading = ref(false)
+  const dirty = ref(new Set<string>())
+  let request = 0
+  watch(opened, async open => {
+    const id = ++request
+    dirty.value.clear()
+    if (!open) { schemaLoading.value = false; return }
+    schema.value = null
+    schemaLoading.value = true
+    try {
+      const response = await HttpUtils.get('api/coreSchema', { section })
+      if (id === request && response.success && response.obj) schema.value = response.obj
+    } catch (error) { console.error('Core schema unavailable', section, error) }
+    finally { if (id === request) schemaLoading.value = false }
+  }, { immediate: true })
+  provideInboundFields(data, schema, normalize)
+  const protocols = computed(() => schema.value ? catalog(schema.value) : [])
+  const access = computed(() => schema.value ? fieldAccess(schema.value, normalize(data.value)) : undefined)
+  const coreHas = (key: string) => access.value?.has(key) ?? false
+  const valid = () => !!schema.value && !schemaLoading.value
+  const validType = () => valid() && protocols.value.includes(normalize(data.value).type)
+  const setDirty = (key: string, value: boolean) => { if (value) dirty.value.add(key); else dirty.value.delete(key) }
+  return { schema, schemaLoading, protocols, access, coreHas, valid, validType, dirty, setDirty }
 }

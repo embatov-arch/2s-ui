@@ -7,10 +7,12 @@
     :sub="isNew ? $t('ui.outSub') : subTitle"
     :save-label="isNew ? $t('ui.create') : $t('actions.save')"
     :width="500"
-    :loading="loading"
+    :loading="loading || schemaLoading"
     @close="$emit('close')"
     @save="saveChanges"
   >
+    <MHint v-if="!schema && !schemaLoading">{{ $t('coreSchema.unavailable') }}</MHint>
+    <template v-if="schema">
     <Tabs v-model="tab" :tabs="tabs" />
 
     <!-- ===================== basics ===================== -->
@@ -18,7 +20,8 @@
       <div class="grid2">
         <Field :label="$t('type')">
           <Select v-model="outboundType">
-            <option v-for="(value, key) in outTypes" :key="value" :value="value">{{ key }}</option>
+            <option v-if="!protocols.includes(outbound.type)" :value="outbound.type" disabled>{{ outbound.type }}</option>
+            <option v-for="value in protocols" :key="value" :value="value">{{ typeTitle(value) }}</option>
           </Select>
         </Field>
         <Field :label="$t('objects.tag')">
@@ -26,11 +29,11 @@
         </Field>
       </div>
 
-      <div v-if="!NoServer.includes(outbound.type) && !usesRealm" class="grid2">
-        <Field :label="$t('out.addr')">
+      <div v-if="(coreHas('server') || coreHas('server_port')) && !usesRealm" class="grid2">
+        <Field v-if="coreHas('server')" :label="$t('out.addr')">
           <input class="input mono" v-model="outbound.server" />
         </Field>
-        <Field :label="$t('out.port')">
+        <Field v-if="coreHas('server_port')" :label="$t('out.port')">
           <input class="input mono" type="number" min="0" v-model.number="outbound.server_port" />
         </Field>
       </div>
@@ -55,10 +58,14 @@
       <Selector v-if="outbound.type == outTypes.Selector" :data="outbound" :tags="tags" />
       <UrlTest v-if="outbound.type == outTypes.URLTest" :data="outbound" :tags="tags" />
 
-      <Transport v-if="Object.hasOwn(outbound, 'transport')" :data="outbound" />
-      <OutTLS v-if="Object.hasOwn(outbound, 'tls')" :outbound="outbound" />
-      <Multiplex v-if="Object.hasOwn(outbound, 'multiplex')" :data="outbound" />
-      <Dial v-if="!NoDial.includes(outbound.type)" :dial="outbound" />
+      <Transport v-if="transportTypes.length" :data="outbound" :available-types="transportTypes" />
+      <OutTLS v-if="coreHas('tls')" :outbound="outbound" />
+      <Multiplex v-if="coreHas('multiplex')" :data="outbound" />
+      <Dial v-if="dialVisible" :dial="outbound" />
+      <details v-if="extraFields.length" style="margin-top: 16px;">
+        <summary>{{ $t('coreSchema.additional') }}</summary>
+        <CoreExtraField v-for="extra in extraFields" :key="outbound.type + extra.field.path" :data="outbound" :field="extra" @dirty="setDirty(extra.field.path, $event)" />
+      </details>
     </div>
 
     <!-- ===================== external link ===================== -->
@@ -70,11 +77,16 @@
         <Btn variant="primary" :loading="loading" @click="linkConvert">{{ $t('submit') }}</Btn>
       </div>
     </div>
+    </template>
   </MDrawer>
 </template>
 
 <script lang="ts" setup>
 import { provide as provideProtocolEditor } from 'vue'
+import { useNativeEditor } from '@/core-schema/inbound-fields'
+import CoreExtraField from '@/core-schema/CoreExtraField.vue'
+import { nativeExtraFields } from '@/core-schema/common-design.mjs'
+import MHint from '@/components/ui/MHint.vue'
 import Select from '@/components/ui/Select.vue'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -126,10 +138,16 @@ const emit = defineEmits<{ close: [] }>()
 const { t } = useI18n({ useScope: 'global' })
 
 const outTypes = OutTypes
-const NoDial = [OutTypes.Selector, OutTypes.URLTest]
-const NoServer = [OutTypes.Direct, OutTypes.Selector, OutTypes.URLTest, OutTypes.Tor, OutTypes.Bridge]
 
 const outbound = ref<Outbound>(createOutbound('direct', { tag: '' }))
+const { schema, schemaLoading, protocols, access, coreHas, validType, dirty, setDirty } = useNativeEditor('outbound', outbound, () => props.visible)
+const typeTitle = (type: string) => Object.entries(outTypes).find(([,value]) => value === type)?.[0] ?? type
+const dialFields = 'detour bind_interface inet4_bind_address inet6_bind_address bind_address_no_port routing_mark reuse_addr connect_timeout udp_fragment domain_resolver tcp_fast_open tcp_multi_path disable_tcp_keep_alive tcp_keep_alive tcp_keep_alive_interval'.split(' ')
+const dialVisible = computed(() => dialFields.some(coreHas))
+const transportTypes = computed(() => access.value?.types('transport') ?? [])
+const widgetFields: Record<string,string> = {"direct": "override_address override_port network", "socks": "version username password network udp_over_tcp", "http": "path username password headers", "shadowsocks": "method password plugin plugin_opts network udp_over_tcp", "snell": "version psk userkey obfs_mode obfs_host mode", "bridge": "interface bridge_name iproute2_table_index iproute2_rule_index", "vmess": "uuid alter_id security packet_encoding global_padding authenticated_length network", "trojan": "password network", "hysteria": "obfs auth_str server_ports hop_interval down_mbps up_mbps down up network idle_timeout keep_alive_period stream_receive_window connection_receive_window max_concurrent_streams initial_packet_size disable_path_mtu_discovery", "naive": "username password quic udp_over_tcp quic_congestion_control insecure_concurrency extra_headers", "shadowtls": "version password", "vless": "uuid flow packet_encoding network", "tuic": "uuid password congestion_control udp_relay_mode udp_over_stream zero_rtt_handshake heartbeat network idle_timeout keep_alive_period stream_receive_window connection_receive_window max_concurrent_streams initial_packet_size disable_path_mtu_discovery", "hysteria2": "password obfs realm down_mbps up_mbps server_ports hop_interval hop_interval_max bbr_profile disable_chrome_parrot network idle_timeout keep_alive_period stream_receive_window connection_receive_window max_concurrent_streams initial_packet_size disable_path_mtu_discovery", "anytls": "password idle_session_check_interval idle_session_timeout min_idle_session", "tor": "executable_path data_directory torrc extra_args", "ssh": "private_key_path private_key private_key_passphrase user password host_key_algorithms client_version host_key cipher", "selector": "outbounds default interrupt_exist_connections", "urltest": "url outbounds interrupt_exist_connections interval tolerance idle_timeout"}
+const extraFields = computed(() => nativeExtraFields(access.value, ['type','tag','server','server_port','tls','multiplex', ...(transportTypes.value.length ? ['transport'] : []), ...dialFields, ...(widgetFields[outbound.value.type] ?? '').split(' ')]).filter(f => !['routing_mark','netns','domain_resolver','stun_domain_resolver'].includes(f.key)))
+
 // A hysteria2 outbound pointed at a realm learns the server's current address
 // from it, and sing-box refuses the two together. Only that protocol has a
 // realm, so the field is enough to recognise the case.
@@ -161,6 +179,8 @@ const updateData = (id: number) => {
 const outboundType = computed({
   get: () => outbound.value.type,
   set: (v: string) => {
+    if (!protocols.value.includes(v)) return
+    dirty.value.clear()
     outbound.value.type = v
     const tag = props.id > 0 ? outbound.value.tag : outbound.value.type + '-' + RandomUtil.randomSeq(3)
     const prevConfig = {
@@ -174,7 +194,7 @@ const outboundType = computed({
 })
 
 const saveChanges = async () => {
-  if (!props.visible) return
+  if (!props.visible || !validType() || dirty.value.size) return
   // check duplicate tag
   const isDuplicatedTag = Data().checkTag('outbound', props.id, outbound.value.tag)
   if (isDuplicatedTag) return
@@ -197,6 +217,7 @@ const linkConvert = async () => {
     const msg = await HttpUtils.post('api/linkConvert', { link: link.value })
     loading.value = false
     if (msg.success) {
+      dirty.value.clear()
       outbound.value = msg.obj
       if (props.id > 0) outbound.value.id = props.id
       tab.value = 'basics'

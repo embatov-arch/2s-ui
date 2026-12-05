@@ -166,6 +166,6 @@ export function createEndpoint<T extends Endpoint>(type: string,json?: Partial<T
   // next one starts from. The clone is annotated because spreading JSON.parse's
   // `any` would make the literal `any` too and stop TypeScript from checking it.
   const base: Endpoint = JSON.parse(JSON.stringify(defaultValues[type] ?? {}))
-  const defaultObject: Endpoint = { ...base, ...(json || {}) }
+  const defaultObject: Endpoint = { ...base, type, ...(json || {}) }
   return defaultObject
 }

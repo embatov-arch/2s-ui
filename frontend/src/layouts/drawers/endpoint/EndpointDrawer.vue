@@ -7,17 +7,19 @@
     :sub="isNew ? $t('ui.epSub') : endpoint.type"
     :save-label="isNew ? $t('ui.create') : $t('actions.save')"
     :width="500"
-    :loading="loading"
+    :loading="loading || schemaLoading"
     @close="$emit('close')"
     @save="saveChanges"
   >
+    <MHint v-if="!schema && !schemaLoading">{{ $t('coreSchema.unavailable') }}</MHint>
+    <template v-if="schema">
     <!-- type: switchable only while adding (legacy select was disabled on edit) -->
     <div v-if="isNew" style="margin-bottom: 15px;">
       <Segmented v-model="endpointType" block :options="typeOptions" />
     </div>
     <Field v-else :label="$t('type')">
       <Select v-model="endpoint.type" disabled>
-        <option v-for="(value, key) in epTypes" :key="value" :value="value">{{ key }}</option>
+        <option :value="endpoint.type">{{ typeTitle(endpoint.type) }}</option>
       </Select>
     </Field>
 
@@ -39,12 +41,21 @@
     <EndpointTls v-if="HasTls.includes(endpoint.type)" :endpoint="endpoint" :tls-configs="tlsConfigs" />
     <OpenConnect v-if="endpoint.type == epTypes.OpenConnect" :data="endpoint" />
     <OpenVpn v-if="isOpenVpn" :data="endpoint" />
-    <Dial v-if="!NoDial.includes(endpoint.type)" :dial="endpoint" />
+    <Dial v-if="dialVisible" :dial="endpoint" />
+    <details v-if="extraFields.length" style="margin-top: 16px;">
+      <summary>{{ $t('coreSchema.additional') }}</summary>
+      <CoreExtraField v-for="extra in extraFields" :key="endpoint.type + extra.field.path" :data="endpoint" :field="extra" @dirty="setDirty(extra.field.path, $event)" />
+    </details>
+    </template>
   </MDrawer>
 </template>
 
 <script lang="ts" setup>
 import { provide as provideProtocolEditor } from 'vue'
+import { useNativeEditor } from '@/core-schema/inbound-fields'
+import CoreExtraField from '@/core-schema/CoreExtraField.vue'
+import { nativeExtraFields } from '@/core-schema/common-design.mjs'
+import MHint from '@/components/ui/MHint.vue'
 import Select from '@/components/ui/Select.vue'
 import { computed, ref, watch } from 'vue'
 import Data from '@/store/modules/data'
@@ -76,17 +87,24 @@ const emit = defineEmits<{ close: [] }>()
 const epTypes = EpTypes
 // Endpoints that terminate or present TLS can reuse a panel TLS config.
 const HasTls = [EpTypes.OpenConnect, EpTypes.OpenVPNClient, EpTypes.OpenVPNServer]
-// openvpn-server listens rather than dials, so it takes no dialer options.
-const NoDial = [EpTypes.OpenVPNServer]
 
 const isOpenVpn = computed((): boolean =>
   [EpTypes.OpenVPNClient, EpTypes.OpenVPNServer].includes(endpoint.value.type))
 const endpoint = ref<Endpoint>(createEndpoint('wireguard', { tag: '' }))
+const normalize = (value: any) => value.type === EpTypes.Warp ? {...value,type: 'wireguard'} : value
+const { schema, schemaLoading, protocols, access, validType, dirty, setDirty } = useNativeEditor('endpoint', endpoint, () => props.visible, normalize)
+const typeTitle = (type: string) => Object.entries(epTypes).find(([,value]) => value === type)?.[0] ?? type
+const endpointTypes = computed(() => protocols.value.includes('wireguard') ? [...protocols.value, EpTypes.Warp] : protocols.value)
+const dialFields = 'detour bind_interface inet4_bind_address inet6_bind_address bind_address_no_port routing_mark reuse_addr connect_timeout udp_fragment domain_resolver tcp_fast_open tcp_multi_path disable_tcp_keep_alive tcp_keep_alive tcp_keep_alive_interval'.split(' ')
+const dialVisible = computed(() => dialFields.some(k => access.value?.has(k)))
+const widgetFields: Record<string,string> = {"wireguard": "private_key udp_timeout workers mtu system peers listen_port name address udp_mapping udp_filtering udp_nat_max", "warp": "private_key udp_timeout workers mtu system peers listen_port name address", "tailscale": "auth_key control_url hostname state_directory exit_node relay_server_port system_interface system_interface_name system_interface_mtu listen_port ephemeral accept_routes exit_node_allow_lan_access advertise_exit_node advertise_routes relay_server_static_endpoints advertise_tags taildrop_directory ssh_server udp_timeout", "openconnect": "server flavor mtu username password auth_group cookie name system no_udp udp_timeout ipv6_disabled allow_insecure_crypto", "openvpn-client": "server server_port mode cipher data_ciphers data_ciphers_fallback network address static_key static_key_path mtu username password name peer_address peer_address_ipv6 auth key_direction system", "openvpn-server": "listen listen_port mode cipher data_ciphers data_ciphers_fallback network address static_key static_key_path mtu max_clients duplicate_cn system users name auth key_direction"}
+const extraFields = computed(() => nativeExtraFields(access.value, ['type','tag',...dialFields, ...(widgetFields[endpoint.value.type] ?? '').split(' ')]).filter(f => !['routing_mark','netns','domain_resolver','stun_domain_resolver'].includes(f.key)))
+
 const loading = ref(false)
 
 const isNew = computed(() => props.id === 0)
 const typeOptions = computed((): [string | number, string][] =>
-  Object.entries(EpTypes).map(([key, value]): [string | number, string] => [value, key]))
+  endpointTypes.value.map((value): [string | number, string] => [value, typeTitle(value)]))
 
 const updateData = async (id: number) => {
   if (id > 0) {
@@ -106,7 +124,7 @@ const changeType = async () => {
   // Use previous data. The TLS reference is kept only when the type being
   // switched to can still use one, so it does not linger as a dead column.
   const keepTls = HasTls.includes(endpoint.value.type) ? (<any>endpoint.value).tls_id : undefined
-  let prevConfig = {}
+  let prevConfig: Record<string,any> = { tag: tag }
   switch (endpoint.value.type) {
     case EpTypes.Wireguard: {
       const wgKeys = await genWgKey()
@@ -154,13 +172,15 @@ const changeType = async () => {
 const endpointType = computed({
   get: () => endpoint.value.type,
   set: (v: string | number) => {
+    if (!endpointTypes.value.includes(String(v))) return
+    dirty.value.clear()
     endpoint.value.type = String(v)
     changeType()
   },
 })
 
 const saveChanges = async () => {
-  if (!props.visible) return
+  if (!props.visible || !validType() || dirty.value.size) return
 
   // check duplicate tag
   const isDuplicatedTag = Data().checkTag('endpoint', endpoint.value.id, endpoint.value.tag)

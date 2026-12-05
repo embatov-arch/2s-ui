@@ -31,17 +31,17 @@
         </Field>
         <Field v-if="tls.min_version" :label="$t('tls.minVer')">
           <Select v-model="tls.min_version">
-            <option v-for="v in TLS_VERSIONS" :key="v" :value="v">{{ v }}</option>
+            <option v-for="v in coreValues('tls/min_version', TLS_VERSIONS)" :key="v" :value="v">{{ v }}</option>
           </Select>
         </Field>
         <Field v-if="tls.max_version" :label="$t('tls.maxVer')">
           <Select v-model="tls.max_version">
-            <option v-for="v in TLS_VERSIONS" :key="v" :value="v">{{ v }}</option>
+            <option v-for="v in coreValues('tls/max_version', TLS_VERSIONS)" :key="v" :value="v">{{ v }}</option>
           </Select>
         </Field>
         <Field v-if="tls.utls != undefined" label="Fingerprint">
           <Select v-model="tls.utls.fingerprint">
-            <option v-for="f in UTLS_FINGERPRINTS" :key="f.value" :value="f.value">{{ f.title }}</option>
+            <option v-for="f in coreOptions('tls/utls/fingerprint', UTLS_FINGERPRINTS)" :key="f.value" :value="f.value">{{ f.title }}</option>
           </Select>
         </Field>
       </div>
@@ -122,6 +122,7 @@
 
 <script lang="ts" setup>
 import Select from '@/components/ui/Select.vue'
+import { useInboundFields } from '@/core-schema/inbound-fields'
 import { computed, ref } from 'vue'
 import { oTls, defaultOutTls, ALPN_OPTIONS, TLS_VERSIONS, CIPHER_SUITES, UTLS_FINGERPRINTS } from '@/types/tls'
 import Field from '@/components/ui/Field.vue'
@@ -135,6 +136,7 @@ import MultiPick from '@/components/ui/MultiPick.vue'
 import ChipSelect from '@/components/ui/ChipSelect.vue'
 
 const props = defineProps<{ outbound: any }>()
+const { coreHas, coreValues, coreOptions } = useInboundFields(() => props.outbound)
 
 const usePath = ref<string | number>(props.outbound?.tls?.certificate ? 1 : 0)
 const useEchPath = ref<string | number>(props.outbound?.tls?.ech?.config ? 1 : 0)

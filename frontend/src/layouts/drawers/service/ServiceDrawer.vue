@@ -7,14 +7,17 @@
     :sub="isNew ? $t('ui.svcSub') : srv.type"
     :save-label="isNew ? $t('ui.create') : $t('actions.save')"
     :width="500"
-    :loading="loading"
+    :loading="loading || schemaLoading"
     @close="$emit('close')"
     @save="saveChanges"
   >
+    <MHint v-if="!schema && !schemaLoading">{{ $t('coreSchema.unavailable') }}</MHint>
+    <template v-if="schema">
     <div class="grid2">
       <Field :label="$t('type')">
         <Select v-model="srvType">
-          <option v-for="(value, key) in srvTypes" :key="value" :value="value">{{ key }}</option>
+          <option v-if="!protocols.includes(srv.type)" :value="srv.type" disabled>{{ srv.type }}</option>
+          <option v-for="value in protocols" :key="value" :value="value">{{ typeTitle(value) }}</option>
         </Select>
       </Field>
       <Field :label="$t('objects.tag')">
@@ -23,7 +26,7 @@
     </div>
 
     <!-- oom-killer watches the process rather than listening on a socket. -->
-    <Listen v-if="!NoListen.includes(srv.type)" :data="srv" :inTags="inTags" />
+    <Listen v-if="coreHas('listen') && coreHas('listen_port')" :data="srv" :inTags="inTags" />
     <Derp v-if="srv.type == srvTypes.DERP" :data="srv" :tsTags="tsTags" :inTags="inTags" />
     <SSMapi v-if="srv.type == srvTypes.SSMAPI" :data="srv" :ssTags="ssTags" />
     <Ocm v-if="srv.type == srvTypes.OCM" :data="srv" />
@@ -33,10 +36,19 @@
     <HysteriaRealm v-if="srv.type == srvTypes.HysteriaRealm" :data="srv" />
     <InTLS v-if="HasTls.includes(srv.type)" :inbound="srv" :tlsConfigs="tlsConfigs" />
     <MHint v-if="srv.type == srvTypes.Resolved">{{ $t('ui.noFields') }}</MHint>
+    <details v-if="extraFields.length" style="margin-top: 16px;">
+      <summary>{{ $t('coreSchema.additional') }}</summary>
+      <CoreExtraField v-for="extra in extraFields" :key="srv.type + extra.field.path" :data="srv" :field="extra" @dirty="setDirty(extra.field.path, $event)" />
+    </details>
+    </template>
   </MDrawer>
 </template>
 
 <script lang="ts" setup>
+import { useNativeEditor } from '@/core-schema/inbound-fields'
+import { fieldAccess } from '@/core-schema/field-access.mjs'
+import CoreExtraField from '@/core-schema/CoreExtraField.vue'
+import { nativeExtraFields } from '@/core-schema/common-design.mjs'
 import Select from '@/components/ui/Select.vue'
 import { computed, ref, watch } from 'vue'
 import Data from '@/store/modules/data'
@@ -71,6 +83,11 @@ const HasTls = [SrvTypes.DERP, SrvTypes.SSMAPI, SrvTypes.OCM, SrvTypes.CCM, SrvT
 const NoListen = [SrvTypes.OOMKiller]
 
 const srv = ref<Srv>(createSrv('derp', { tag: '' }))
+const { schema, schemaLoading, protocols, access, coreHas, validType, dirty, setDirty } = useNativeEditor('service', srv, () => props.visible)
+const typeTitle = (type: string) => Object.entries(srvTypes).find(([,value]) => value === type)?.[0] ?? type
+const knownLayout = computed(() => Object.values(srvTypes).includes(srv.value.type))
+const extraFields = computed(() => knownLayout.value ? [] : nativeExtraFields(access.value, 'type tag listen listen_port bind_interface reuse_addr detour tcp_fast_open tcp_multi_path udp_fragment udp_timeout disable_tcp_keep_alive tcp_keep_alive tcp_keep_alive_interval'.split(' ')))
+
 const loading = ref(false)
 
 const isNew = computed(() => props.id === 0)
@@ -93,10 +110,13 @@ const updateData = (id: number) => {
 const srvType = computed({
   get: () => srv.value.type,
   set: (v: string) => {
+    if (!protocols.value.includes(v)) return
+    dirty.value.clear()
     const tag = props.id > 0 ? srv.value.tag : v + '-' + RandomUtil.randomSeq(3)
     // Same list the Listen section is gated on: oom-killer watches the process
     // rather than binding a socket, and sing-box rejects listen options on it.
-    const prevConfig = NoListen.includes(v)
+    const target = schema.value ? fieldAccess(schema.value, {type:v}) : undefined
+    const prevConfig = !target?.has('listen') || !target?.has('listen_port')
       ? { id: srv.value.id, tag: tag }
       : { id: srv.value.id, tag: tag, listen: srv.value.listen, listen_port: srv.value.listen_port }
     srv.value = createSrv(v, prevConfig)
@@ -104,7 +124,7 @@ const srvType = computed({
 })
 
 const saveChanges = async () => {
-  if (!props.visible) return
+  if (!props.visible || !validType() || dirty.value.size) return
 
   // check duplicate tag
   const isDuplicatedTag = Data().checkTag('service', srv.value.id, srv.value.tag)

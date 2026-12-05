@@ -8,3 +8,10 @@ export function describeForm(root: Schema, config: Record<string, any>): {
   state: string
   diagnostics: {path:string;kind:string;message?:string}[]
 }
+
+export function dnsServerPresentation(access: import('./field-access.mjs').FieldAccess, type: string): { dialVisible: boolean; extraFields: { key: string; field: import('./resolver.mjs').ResolvedField; choices?: unknown[] }[] }
+
+export function nativeExtraFields(access: import('./field-access.mjs').FieldAccess | undefined, owned: Iterable<string>): { key: string; field: import('./resolver.mjs').ResolvedField; choices?: unknown[] }[]
+
+export function ruleParts(root: import('./resolver.mjs').Schema): { match(data: any): import('./field-access.mjs').FieldAccess; actions: string[]; actionKeys: Set<string>; action(data: any): import('./field-access.mjs').FieldAccess | undefined } | undefined
+export function matcherKind(root: import('./resolver.mjs').Schema, field?: import('./resolver.mjs').ResolvedField): string

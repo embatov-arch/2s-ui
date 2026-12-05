@@ -103,7 +103,7 @@ const defaultProviders: Record<CertProviderType, () => certProvider> = {
 // Switching type keeps the tag, since it names the provider rather than
 // describing it, and drops every field belonging to the type being left.
 export function createCertProvider(type: CertProviderType, tag?: string): certProvider {
-  const provider = defaultProviders[type]()
+  const provider = defaultProviders[type]?.() ?? ({ type, tag: '' } as certProvider)
   if (tag) provider.tag = tag
   return provider
 }

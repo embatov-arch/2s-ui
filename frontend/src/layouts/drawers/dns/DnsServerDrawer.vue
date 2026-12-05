@@ -8,11 +8,15 @@
     :save-label="isNew ? $t('ui.create') : $t('actions.save')"
     :width="500"
     @close="$emit('close')"
-    @save="$emit('save', server)"
+    :loading="schemaLoading"
+    @save="save"
   >
+    <MHint v-if="!nativeSchema && !schemaLoading">{{ $t('coreSchema.unavailable') }}</MHint>
+    <template v-if="nativeSchema">
     <div class="grid2">
       <Field :label="$t('type')">
         <Select v-model="serverType">
+          <option v-if="!protocols.includes(server.type)" :value="server.type" disabled>{{ server.type }}</option>
           <option v-for="dt in dnsTypes" :key="dt.value" :value="dt.value">{{ dt.title }}</option>
         </Select>
       </Field>
@@ -22,51 +26,52 @@
     </div>
 
     <!-- server address / port -->
-    <div class="grid2" v-if="HasServer.includes(server.type)">
-      <Field :label="$t('in.addr')">
+    <div class="grid2" v-if="coreHas('server') || coreHas('server_port')">
+      <Field v-if="coreHas('server')" :label="$t('in.addr')">
         <input class="input mono" v-model="server.server" placeholder="1.1.1.1" />
       </Field>
-      <Field :label="$t('in.port')">
+      <Field v-if="coreHas('server_port')" :label="$t('in.port')">
         <input class="input mono" type="number" min="0" v-model.number="server.server_port" />
       </Field>
     </div>
 
     <!-- https / h3 path -->
-    <Field v-if="HasHeaders.includes(server.type)" :label="$t('transport.path')">
+    <Field v-if="coreHas('headers') && coreHas('path')" :label="$t('transport.path')">
       <input class="input mono" v-model="server.path" />
     </Field>
 
     <!-- local -->
-    <div v-if="server.type === 'local'" style="margin-bottom: 15px;">
-      <SwitchLabel :label="$t('dns.local.preferGo')" :model-value="!!server.prefer_go" @update:model-value="server.prefer_go = $event" />
+    <div v-if="coreHas('prefer_go') || coreHas('neighbor_domain')" style="margin-bottom: 15px;">
+      <SwitchLabel v-if="coreHas('prefer_go')" :label="$t('dns.local.preferGo')" :model-value="!!server.prefer_go" @update:model-value="server.prefer_go = $event" />
       <!-- Single-label hosts answered from neighbour resolution. Setting it is
            also what turns that resolution on, the way a source_mac_address rule
            does. -->
-      <Field :label="$t('dns.local.neighborDomain') + ' ' + $t('commaSeparated')" style="margin-top: 12px;">
+      <Field v-if="coreHas('neighbor_domain')" :label="$t('dns.local.neighborDomain') + ' ' + $t('commaSeparated')" style="margin-top: 12px;">
         <input class="input mono" v-model="neighborDomain" placeholder="lan" />
       </Field>
     </div>
 
     <!-- dhcp -->
-    <Field v-if="server.type === 'dhcp'" :label="$t('types.tun.ifName')">
+    <Field v-if="coreHas('interface')" :label="$t('types.tun.ifName')">
       <input class="input mono" v-model="server.interface" placeholder="auto" />
     </Field>
 
     <!-- fakeip -->
-    <div class="grid2" v-if="server.type === 'fakeip'">
-      <Field :label="$t('dns.rule.inet4Range')">
+    <div class="grid2" v-if="coreHas('inet4_range') || coreHas('inet6_range')">
+      <Field v-if="coreHas('inet4_range')" :label="$t('dns.rule.inet4Range')">
         <input class="input mono" v-model="server.inet4_range" />
       </Field>
-      <Field :label="$t('dns.rule.inet6Range')">
+      <Field v-if="coreHas('inet6_range')" :label="$t('dns.rule.inet6Range')">
         <input class="input mono" v-model="server.inet6_range" />
       </Field>
     </div>
 
     <!-- hosts -->
-    <template v-if="server.type === 'hosts'">
-      <Field :label="$t('transport.path') + ' ' + $t('commaSeparated')">
+    <template v-if="server.type === 'hosts' && (coreHas('path') || coreHas('predefined'))">
+      <Field v-if="coreHas('path')" :label="$t('transport.path') + ' ' + $t('commaSeparated')">
         <input class="input mono" :value="hostsPath" @change="hostsPath = ($event.target as HTMLInputElement).value" />
       </Field>
+      <template v-if="coreHas('predefined')">
       <div style="display: flex; align-items: center; margin-bottom: 10px;">
         <SectionLabel>Predefined</SectionLabel>
         <div style="flex: 1;" />
@@ -83,52 +88,58 @@
           <Ico name="close" :size="14" />
         </button>
       </div>
+      </template>
     </template>
 
     <!-- tailscale / resolved -->
     <template v-if="server.type === 'tailscale' || server.type === 'resolved'">
-      <Field v-if="server.type === 'tailscale'" :label="$t('objects.endpoint')">
+      <Field v-if="server.type === 'tailscale' && coreHas('endpoint')" :label="$t('objects.endpoint')">
         <Select v-model="server.endpoint">
           <option v-for="e in tsTags" :key="e" :value="e">{{ e }}</option>
         </Select>
       </Field>
-      <Field v-if="server.type === 'resolved'" :label="$t('objects.service')">
+      <Field v-if="server.type === 'resolved' && coreHas('service')" :label="$t('objects.service')">
         <Select v-model="server.service">
           <option v-for="s in rslvdTags" :key="s" :value="s">{{ s }}</option>
         </Select>
       </Field>
-      <MSwitchRow :label="$t('dns.rule.acceptDefault')" :model-value="!!server.accept_default_resolvers" @update:model-value="server.accept_default_resolvers = $event" />
-      <MSwitchRow v-if="server.type !== 'resolved'" :label="$t('dns.acceptSearchDomain')" :model-value="!!server.accept_search_domain" @update:model-value="server.accept_search_domain = $event" />
+      <MSwitchRow v-if="coreHas('accept_default_resolvers')" :label="$t('dns.rule.acceptDefault')" :model-value="!!server.accept_default_resolvers" @update:model-value="server.accept_default_resolvers = $event" />
+      <MSwitchRow v-if="coreHas('accept_search_domain')" :label="$t('dns.acceptSearchDomain')" :model-value="!!server.accept_search_domain" @update:model-value="server.accept_search_domain = $event" />
     </template>
 
     <!-- openconnect / openvpn: the same three fields tailscale has, over the
          resolvers the VPN server pushed to that endpoint. -->
     <template v-if="['openconnect', 'openvpn'].includes(server.type)">
-      <Field :label="$t('objects.endpoint')">
+      <Field v-if="coreHas('endpoint')" :label="$t('objects.endpoint')">
         <Select v-model="server.endpoint">
           <option v-for="e in ocvTags" :key="e" :value="e">{{ e }}</option>
         </Select>
       </Field>
-      <MSwitchRow :label="$t('dns.rule.acceptDefault')" :model-value="!!server.accept_default_resolvers" @update:model-value="server.accept_default_resolvers = $event" />
-      <MSwitchRow :label="$t('dns.acceptSearchDomain')" :model-value="!!server.accept_search_domain" @update:model-value="server.accept_search_domain = $event" />
+      <MSwitchRow v-if="coreHas('accept_default_resolvers')" :label="$t('dns.rule.acceptDefault')" :model-value="!!server.accept_default_resolvers" @update:model-value="server.accept_default_resolvers = $event" />
+      <MSwitchRow v-if="coreHas('accept_search_domain')" :label="$t('dns.acceptSearchDomain')" :model-value="!!server.accept_search_domain" @update:model-value="server.accept_search_domain = $event" />
     </template>
 
     <!-- ===================== Dial ===================== -->
-    <template v-if="!WithoutDial.includes(server.type)">
+    <template v-if="dialVisible">
       <hr class="form-divider" />
       <Dial :dial="server" />
     </template>
 
     <!-- ===================== TLS ===================== -->
-    <template v-if="HasTls.includes(server.type)">
+    <template v-if="coreHas('tls')">
       <hr class="form-divider" />
       <OutTLS :outbound="server" />
     </template>
 
     <!-- ===================== Headers (https / h3) ===================== -->
-    <template v-if="HasHeaders.includes(server.type)">
+    <template v-if="coreHas('headers')">
       <hr class="form-divider" />
       <Headers :data="server" />
+    </template>
+    <details v-if="extraFields.length" style="margin-top: 16px;">
+      <summary>{{ $t('coreSchema.additional') }}</summary>
+      <CoreExtraField v-for="extra in extraFields" :key="server.type + extra.field.path" :data="server" :field="extra" @dirty="setDirty(extra.field.path, $event)" />
+    </details>
     </template>
   </MDrawer>
 </template>
@@ -148,7 +159,17 @@ import Dial from '@/components/forms/out/Dial.vue'
 import OutTLS from '@/components/forms/out/OutTLS.vue'
 import RandomUtil from '@/plugins/randomUtil'
 import { dnsColor } from '@/plugins/colors'
-import { DnsTypes, createDnsServer, DnsServer } from '@/types/dns'
+import { createDnsServer, DnsServer } from '@/types/dns'
+import HttpUtils from '@/plugins/httputil'
+import { useI18n } from 'vue-i18n'
+import { push } from 'notivue'
+import MHint from '@/components/ui/MHint.vue'
+import CoreExtraField from '@/core-schema/CoreExtraField.vue'
+import { catalog, resolve, type Schema } from '@/core-schema/resolver.mjs'
+import { fieldAccess } from '@/core-schema/field-access.mjs'
+import { provideInboundFields } from '@/core-schema/inbound-fields'
+import { dnsServerPresentation } from '@/core-schema/common-design.mjs'
+
 
 const props = defineProps<{
   open: boolean
@@ -158,21 +179,43 @@ const props = defineProps<{
   rslvdTags: string[]
   ocvTags: string[]
 }>()
-defineEmits<{ close: []; save: [data: any] }>()
+const emit = defineEmits<{ close: []; save: [data: any] }>()
+const { t } = useI18n({ useScope: 'global' })
 
 const isNew = computed(() => props.index === -1)
 
-const dnsTypes = Object.keys(DnsTypes).map((key, index) => ({ title: key, value: Object.values(DnsTypes)[index] }))
-const HasServer: string[] = [DnsTypes.TCP, DnsTypes.UDP, DnsTypes.TLS, DnsTypes.QUIC, DnsTypes.HTTPS, DnsTypes.HTTP3]
-const HasHeaders: string[] = [DnsTypes.HTTPS, DnsTypes.HTTP3]
-const HasTls: string[] = [DnsTypes.TLS, DnsTypes.QUIC, DnsTypes.HTTPS, DnsTypes.HTTP3]
-// Neither dials out itself: both read what their endpoint was handed.
-const WithoutDial: string[] = [
-  DnsTypes.Hosts, DnsTypes.Tailscale, DnsTypes.FakeIP, DnsTypes.Resolved,
-  DnsTypes.OpenConnect, DnsTypes.OpenVPN,
-]
-
 const server = ref<any>(createDnsServer('local', { tag: 'dns-' + RandomUtil.randomSeq(3) }))
+const nativeSchema = ref<Schema | null>(null)
+const schemaLoading = ref(false)
+provideInboundFields(server, nativeSchema)
+const protocols = computed(() => nativeSchema.value ? catalog(nativeSchema.value) : [])
+// Titles are presentation only. A new DNS type is displayed automatically.
+const dnsTypes = computed(() => protocols.value.map(value => ({ value, title: value === 'h3' ? 'HTTP3' : value.length <= 5 && ['tcp','udp','tls','quic','https','mdns','dhcp'].includes(value) ? value.toUpperCase() : value.charAt(0).toUpperCase()+value.slice(1) })))
+const access = computed(() => nativeSchema.value ? fieldAccess(nativeSchema.value, server.value) : undefined)
+const coreHas = (key: string) => access.value?.has(key) ?? false
+const presentation = computed(() => access.value ? dnsServerPresentation(access.value, server.value.type) : undefined)
+const dialVisible = computed(() => presentation.value?.dialVisible ?? false)
+const extraFields = computed(() => presentation.value?.extraFields ?? [])
+const dirty = ref(new Set<string>())
+const setDirty = (key: string, value: boolean) => { if (value) dirty.value.add(key); else dirty.value.delete(key) }
+let request = 0
+async function loadSchema() {
+  const id = ++request
+  nativeSchema.value = null
+  schemaLoading.value = true
+  try {
+    const response = await HttpUtils.get('api/coreSchema', { section: 'dns-server' })
+    if (id === request && response.success && response.obj && catalog(response.obj).length) nativeSchema.value = response.obj
+  } catch (error) { console.error('DNS schema unavailable', error) }
+  finally { if (id === request) schemaLoading.value = false }
+}
+function save() {
+  if (!props.open || schemaLoading.value || !nativeSchema.value || !protocols.value.includes(server.value.type)) return
+  const state = resolve(nativeSchema.value, server.value).tree.state
+  if (state === 'incompatible' || state === 'unresolved') { push.error({ message: t('coreSchema.unsupported') }); return }
+  if (dirty.value.size) { push.error({ message: t('coreSchema.applyJson') }); return }
+  emit('save', server.value)
+}
 
 const neighborDomain = computed({
   // Listable in sing-box, so a single domain is legal as a bare string -- and
@@ -197,12 +240,17 @@ function init() {
     server.value = createDnsServer('local', { tag: 'dns-' + RandomUtil.randomSeq(3) })
   }
 }
-watch(() => props.open, (v) => { if (v) init() })
+watch(() => props.open, (v) => {
+  if (v) { dirty.value.clear(); init(); void loadSchema() }
+  else { ++request; schemaLoading.value = false }
+}, { immediate: true })
 
 // changing the type rebuilds the server with that type's defaults (legacy changeType)
 const serverType = computed({
   get: () => server.value.type,
   set: (t: string) => {
+    if (!protocols.value.includes(t)) return
+    dirty.value.clear()
     server.value = <DnsServer>createDnsServer(t, { tag: server.value.tag })
   },
 })

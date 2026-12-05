@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { describeForm } from './common-design.mjs'
+import { describeForm, dnsServerPresentation, nativeExtraFields, ruleParts, matcherKind } from './common-design.mjs'
 import { describeInbound } from './inbound-design.mjs'
 import { fieldAccess } from './field-access.mjs'
 const string={type:'string'}, integer={type:'integer'}, boolean={type:'boolean'}
@@ -61,4 +61,35 @@ test('real schema uses common and individual blocks without protocol-support lis
  assert.ok(hy.components.tls && hy.components.quic)
  assert.ok(!hy.nestedExtraFields.some(f=>['/obfs/min_packet_size','/obfs/password'].includes(f.path)))
  assert.ok(v.components.transport && v.components.tls && v.transportTypes.includes('ws'))
+})
+
+
+test('DNS uses native fields and exposes new types without a support list',()=>{
+ const s={oneOf:[obj({type:c('future-dns'),server:string,server_port:integer,tls:obj({enabled:boolean}),detour:string,novel:boolean}),obj({type:c('local'),prefer_go:boolean,neighbor_domain:string}),obj({type:c('partial-dial'),tcp_fast_open:boolean})]}
+ const a=fieldAccess(s,{type:'future-dns'}), b=fieldAccess(s,{type:'local'}), c1=fieldAccess(s,{type:'partial-dial'})
+ assert.ok(a.has('tls') && a.has('server'))
+ assert.equal(dnsServerPresentation(a,'future-dns').dialVisible,true)
+ assert.deepEqual(dnsServerPresentation(a,'future-dns').extraFields.map(f=>f.key),['novel'])
+ assert.equal(dnsServerPresentation(b,'local').dialVisible,false)
+ assert.deepEqual(dnsServerPresentation(c1,'partial-dial').extraFields.map(f=>f.key),['tcp_fast_open'])
+})
+test('real core DNS and TUN schema supply the catalogue and choices',{skip:!process.env.CORE_SCHEMA_TEST_DIR},()=>{
+ const dns=JSON.parse(readFileSync(join(process.env.CORE_SCHEMA_TEST_DIR,'dns-server.json'),'utf8'))
+ const tun=JSON.parse(readFileSync(join(process.env.CORE_SCHEMA_TEST_DIR,'inbound.json'),'utf8'))
+ const https=fieldAccess(dns,{type:'https'}), local=fieldAccess(dns,{type:'local'}), t=fieldAccess(tun,{type:'tun'})
+ assert.ok(https.has('server') && https.has('tls') && https.has('headers'))
+ assert.ok(!local.has('tls'))
+ assert.ok(t.values('stack',[]).includes('system'))
+ assert.ok(t.values('dns_mode',[]).includes('hijack'))
+})
+
+
+test('rule matchers and actions are read from native allOf and oneOf',()=>{
+ const s={oneOf:[{allOf:[obj({type:{enum:['default','']},domain:{type:'array',items:string},novel:boolean}),{oneOf:[obj({action:c('route'),outbound:string}),obj({action:c('future-action'),future_flag:boolean})]}]}]}
+ const r=ruleParts(s)
+ assert.deepEqual(r.actions,['route','future-action'])
+ assert.ok(r.match({}).has('novel'))
+ assert.equal(matcherKind(s,r.match({}).fields.get('domain')),'csv')
+ assert.equal(matcherKind(s,r.match({}).fields.get('novel')),'bool')
+ assert.deepEqual(nativeExtraFields(r.action({action:'future-action'}),['action']).map(f=>f.key),['future_flag'])
 })

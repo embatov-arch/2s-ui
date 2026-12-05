@@ -7,9 +7,12 @@
     :sub="$t('ui.ruleSub')"
     :save-label="isNew ? $t('ui.create') : $t('actions.save')"
     :width="520"
+    :loading="schemaLoading"
     @close="$emit('close')"
     @save="saveChanges"
   >
+    <MHint v-if="!schema && !schemaLoading">{{ $t('coreSchema.unavailable') }}</MHint>
+    <template v-if="schema">
     <!-- simple / logical -->
     <Segmented v-model="modeSeg" block :options="[['simple', $t('rule.simple')], ['logical', $t('rule.logical')]]" />
 
@@ -132,7 +135,7 @@
           style="display: grid; grid-template-columns: 150px 1fr 34px; gap: 8px; align-items: start;"
         >
           <Select style="height: 38px; font-size: 12.5px;" :model-value="k" @change="changeKey(r, k, $event)">
-            <option v-for="mk in MATCH_KEYS" :key="mk" :value="mk" :disabled="mk !== k && r[mk] !== undefined">{{ mk }}</option>
+            <option v-for="mk in matchKeysFor(r)" :key="mk" :value="mk" :disabled="mk !== k && Object.hasOwn(r,mk)">{{ mk }}</option>
           </Select>
 
           <!-- value control by kind -->
@@ -143,12 +146,12 @@
             @update:model-value="r[k] = $event"
           />
           <Select v-else-if="kindOf(k) === 'ipver'" style="height: 38px; font-size: 12.5px;" :model-value="String(r[k])" @change="r[k] = Number($event)">
-            <option value="4">4</option>
-            <option value="6">6</option>
+            <option v-for="value in matchAccess?.choices(k) ?? []" :key="String(value)" :value="String(value)">{{ value }}</option>
           </Select>
           <div v-else-if="kindOf(k) === 'bool'" style="display: flex; align-items: center; height: 38px;">
-            <SwitchLabel :label="$t(BOOL_LABELS[k])" :model-value="!!r[k]" @update:model-value="r[k] = $event" />
+            <SwitchLabel :label="BOOL_LABELS[k] ? $t(BOOL_LABELS[k]) : k" :model-value="!!r[k]" @update:model-value="r[k] = $event" />
           </div>
+          <CoreExtraField v-else-if="kindOf(k) === 'native' && matcherExtra(r,k)" :data="r" :field="matcherExtra(r,k)!" @dirty="setDirty('matcher/' + matcherId(r) + '/' + k, $event)" />
           <textarea
             v-else
             class="input mono"
@@ -177,10 +180,18 @@
 
     <!-- invert -->
     <MSwitchRow :label="$t('rule.invert')" :model-value="!!form.invert" @update:model-value="form.invert = $event" />
+    <details v-if="actionExtras.length" style="margin-top: 16px;">
+      <summary>{{ $t('coreSchema.additional') }}</summary>
+      <CoreExtraField v-for="extra in actionExtras" :key="form.action + extra.field.path" :data="form" :field="extra" @dirty="setDirty(extra.field.path, $event)" />
+    </details>
+    </template>
   </MDrawer>
 </template>
 
 <script lang="ts" setup>
+import { useNativeEditor } from '@/core-schema/inbound-fields'
+import CoreExtraField from '@/core-schema/CoreExtraField.vue'
+import { nativeExtraFields, ruleParts, matcherKind } from '@/core-schema/common-design.mjs'
 import Select from '@/components/ui/Select.vue'
 import { computed, ref, watch } from 'vue'
 import MDrawer from '@/components/ui/MDrawer.vue'
@@ -194,7 +205,7 @@ import SwitchLabel from '@/components/ui/SwitchLabel.vue'
 import SectionLabel from '@/components/ui/SectionLabel.vue'
 import MSwitchRow from '@/components/ui/MSwitchRow.vue'
 import MHint from '@/components/ui/MHint.vue'
-import { rule, actionKeys } from '@/types/rules'
+import { rule } from '@/types/rules'
 
 const props = defineProps<{
   open: boolean
@@ -209,15 +220,6 @@ const emit = defineEmits<{ close: []; save: [data: any] }>()
 
 const isNew = computed(() => props.index === -1)
 
-// match condition keys — full set of the legacy RuleOptions component (components/Rule.vue)
-const MATCH_KEYS = [
-  'inbound', 'auth_user', 'ip_version', 'network', 'protocol',
-  'source_mac_address', 'source_hostname', 'package_name_regex',
-  'domain', 'domain_suffix', 'domain_keyword', 'domain_regex', 'ip_cidr', 'ip_is_private',
-  'port', 'port_range', 'source_ip_cidr', 'source_ip_is_private', 'source_port', 'source_port_range',
-  'preferred_by', 'interface_address', 'network_interface_address', 'default_interface_address',
-  'rule_set', 'rule_set_ip_cidr_match_source',
-]
 // placeholders from design handoff (modals2.jsx MATCH_PLACEHOLDER)
 const PLACEHOLDER: Record<string, string> = {
   domain: 'example.com', domain_suffix: '.ir', domain_keyword: 'google', domain_regex: '^stun\\..+',
@@ -225,24 +227,18 @@ const PLACEHOLDER: Record<string, string> = {
   port: '443', port_range: '1000:2000', source_port: '5353', network: 'tcp', protocol: 'quic',
   process_name: 'chrome.exe', clash_mode: 'global',
 }
-const BOOL_KEYS = ['ip_is_private', 'source_ip_is_private', 'rule_set_ip_cidr_match_source']
 // A bare switch beside a key name said nothing about what turning it on does.
 const BOOL_LABELS: Record<string, string> = {
   ip_is_private: 'rule.privateIp',
   source_ip_is_private: 'rule.srcPrivateIp',
   rule_set_ip_cidr_match_source: 'rule.rulesetMatchSrc',
 }
-const NUM_KEYS = ['port', 'source_port']
 // A comma is legal regex syntax, so these split on newlines only: comma
 // splitting tore a bounded repeat like `a{2,4}` into two entries that matched
 // nothing, leaving no way to enter such a pattern at all.
 const NEWLINE_ONLY_KEYS = ['domain_regex']
-const MULTI_OPTIONS: Record<string, string[]> = {
-  network: ['tcp', 'udp', 'icmp'],
-  protocol: ['http', 'tls', 'quic', 'stun', 'dns', 'bittorrent', 'dtls', 'ssh', 'rdp', 'ntp'],
-}
 
-const actions = [
+const actionLabels = [
   { title: 'Route', value: 'route' },
   { title: 'Route Options', value: 'route-options' },
   { title: 'Bypass', value: 'bypass' },
@@ -295,17 +291,31 @@ const strategies = [
 ]
 
 const form = ref<any>({ type: 'simple', mode: 'and', rules: [{}], invert: false, action: 'route', outbound: 'direct' })
+const { schema, schemaLoading, valid, dirty, setDirty } = useNativeEditor('route-rule', form, () => props.open)
+const parts = computed(() => schema.value ? ruleParts(schema.value) : undefined)
+const actions = computed(() => (parts.value?.actions ?? []).map(value => actionLabels.find(label=>label.value===value) ?? {title:value,value}))
+const matchAccess = computed(() => parts.value?.match({}))
+const MATCH_KEYS = computed(() => [...(matchAccess.value?.fields.keys() ?? [])].filter(k=>!['type','invert'].includes(k)))
+const actionAccess = computed(() => parts.value?.action(form.value))
+const actionExtras = computed(() => nativeExtraFields(actionAccess.value, Object.keys(actionPayload())))
+const matcherIds = new WeakMap<object, number>()
+let nextMatcherId = 0
+const matcherId = (r: object) => { if (!matcherIds.has(r)) matcherIds.set(r, ++nextMatcherId); return matcherIds.get(r)! }
+const matcherExtra = (r: any, key: string) => { const a=parts.value?.match(r); const field=a?.fields.get(key); return field ? {key,field,choices:a?.choices(key)} : undefined }
+
 const seq = ref(0)
 
 function init() {
   if (props.index !== -1) {
     const newData = JSON.parse(props.data)
-    if (newData.type) {
+    newData.action ??= 'route'
+      if (newData.type === 'logical') {
       form.value = newData
     } else {
       const f: any = { type: 'simple', mode: 'and', rules: <rule[]>[{}] }
       Object.keys(newData).forEach((key) => {
-        if (actionKeys.includes(key)) {
+        if (key === 'type') return
+        if (key === 'invert' || parts.value?.actionKeys.has(key)) {
           f[key] = newData[key]
         } else {
           f.rules[0][key] = newData[key]
@@ -325,7 +335,7 @@ function init() {
   }
   seq.value++
 }
-watch(() => props.open, (v) => { if (v) init() })
+watch([() => props.open, schema], ([open, native]) => { if (open && native) init() }, { immediate: true })
 
 const logical = computed(() => form.value.type === 'logical')
 const modeSeg = computed({
@@ -342,7 +352,8 @@ const resolveStrategy = computed({
 })
 
 // ---- matcher helpers ----
-const matcherKeys = (r: any): string[] => MATCH_KEYS.filter((k) => r[k] !== undefined)
+const matchKeysFor = (_r: any): string[] => MATCH_KEYS.value
+const matcherKeys = (r: any): string[] => matchKeysFor(r).filter(k=>Object.hasOwn(r,k))
 
 // Only worth explaining the one-per-line convention while a free-text list is on
 // screen; a rule matching purely on chips and toggles has nothing to type into.
@@ -354,11 +365,9 @@ const hasTextList = computed(() =>
 
 function kindOf(k: string): string {
   if (k === 'ip_version') return 'ipver'
-  if (BOOL_KEYS.includes(k)) return 'bool'
-  if (['inbound', 'auth_user', 'rule_set', 'preferred_by'].includes(k)) return 'tags'
-  if (MULTI_OPTIONS[k]) return 'multi'
-  if (NUM_KEYS.includes(k)) return 'nums'
-  return 'csv'
+  if (['inbound','auth_user','rule_set','preferred_by'].includes(k)) return 'tags'
+  if (matchAccess.value?.listChoices(k)?.length) return 'multi'
+  return schema.value ? matcherKind(schema.value, matchAccess.value?.fields.get(k)) : 'native'
 }
 
 function optionsFor(k: string): { title: string; value: string }[] {
@@ -368,7 +377,7 @@ function optionsFor(k: string): { title: string; value: string }[] {
     case 'auth_user': items = props.clients; break
     case 'rule_set': items = props.rsTags; break
     case 'preferred_by': items = props.outTags?.length ? props.outTags : props.inTags; break
-    default: items = MULTI_OPTIONS[k] ?? []
+    default: items = matchAccess.value?.listChoices(k) ?? []
   }
   return items.map((i) => ({ title: i, value: i }))
 }
@@ -376,8 +385,8 @@ function optionsFor(k: string): { title: string; value: string }[] {
 function defaultFor(k: string): any {
   if (k === 'ip_version') return 4
   if (k === 'protocol') return ['http']
-  if (BOOL_KEYS.includes(k)) return false
-  return []
+  if (kindOf(k) === 'bool') return false
+  return ['csv','nums','tags','multi'].includes(kindOf(k)) ? [] : undefined
 }
 
 function addMatcherKey(r: any, k: string) {
@@ -401,16 +410,16 @@ function delMatcher(r: any, k: string) {
 function changeKey(r: any, oldK: string, newK: string) {
   if (oldK === newK) return
   delMatcher(r, oldK)
-  if (r[newK] === undefined) addMatcherKey(r, newK)
+  if (!Object.hasOwn(r,newK)) addMatcherKey(r, newK)
 }
 
 function addCondition(r: any) {
-  const free = MATCH_KEYS.filter((k) => r[k] === undefined)
+  const free = matchKeysFor(r).filter(k => !Object.hasOwn(r,k))
   if (free.length === 0) return
-  addMatcherKey(r, r.domain_suffix === undefined ? 'domain_suffix' : free[0])
+  addMatcherKey(r, free.includes('domain_suffix') ? 'domain_suffix' : free[0])
 }
 
-const csvGet = (r: any, k: string): string => (Array.isArray(r[k]) ? r[k].join('\n') : '')
+const csvGet = (r: any, k: string): string => (Array.isArray(r[k]) ? r[k].join('\n') : r[k] == null ? '' : String(r[k]))
 
 // One entry per line is how these lists are pasted, and the single-line input
 // silently ate the newlines (the HTML value sanitiser strips them), collapsing a
@@ -419,7 +428,7 @@ const csvGet = (r: any, k: string): string => (Array.isArray(r[k]) ? r[k].join('
 function csvSet(r: any, k: string, v: string) {
   const sep = NEWLINE_ONLY_KEYS.includes(k) ? /\n+/ : /[\n,]+/
   const parts = [...new Set(v.split(sep).map((s) => s.trim()).filter((s) => s.length > 0))]
-  if (NUM_KEYS.includes(k)) {
+  if (kindOf(k) === 'nums') {
     r[k] = parts.length > 0 ? parts.map((s) => parseInt(s, 10)).filter((n) => !isNaN(n)) : []
   } else {
     r[k] = parts
@@ -432,8 +441,8 @@ const rowsFor = (r: any, k: string): number =>
   Math.min(Math.max((Array.isArray(r[k]) ? r[k].length : 0) + 1, 2), 12)
 
 // ---- save (identical payload shaping to the legacy modal) ----
-function saveChanges() {
-  let newRule = <any>{
+function actionPayload() {
+  const newRule = <any>{
     action: form.value.action,
     invert: form.value.invert ? form.value.invert : undefined,
   }
@@ -479,6 +488,15 @@ function saveChanges() {
       break
   }
 
+  return newRule
+}
+
+function saveChanges() {
+  if (!valid() || !actionAccess.value || dirty.value.size) return
+  let newRule = actionPayload()
+  for (const [key] of actionAccess.value.fields) {
+    if (!Object.hasOwn(newRule,key) && form.value[key] !== undefined) newRule[key] = form.value[key]
+  }
   // Add rules
   if (form.value.type === 'simple') {
     newRule = { ...form.value.rules[0], ...newRule }

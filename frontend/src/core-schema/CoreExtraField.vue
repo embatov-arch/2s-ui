@@ -20,7 +20,7 @@
   </Field>
 </template>
 <script lang="ts" setup>
-import { computed, ref, watch } from 'vue'
+import { computed, ref, watch, onBeforeUnmount } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Field from '@/components/ui/Field.vue'
 import Select from '@/components/ui/Select.vue'
@@ -29,6 +29,7 @@ import MHint from '@/components/ui/MHint.vue'
 import type { ResolvedField } from './resolver.mjs'
 const props = defineProps<{ data: Record<string, any>; field: { key: string; field: ResolvedField; path?: string; choices?: unknown[] } }>()
 const emit = defineEmits<{ dirty: [value: boolean] }>()
+onBeforeUnmount(() => emit('dirty', false))
 const schema = computed<Record<string, any>>(() => { const s = props.field.field.activeSchema; return typeof s === 'object' && s !== null ? s : {} })
 const kind = computed(() => schema.value.type)
 const enumValues = computed(() => {

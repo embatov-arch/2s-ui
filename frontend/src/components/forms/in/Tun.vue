@@ -18,7 +18,7 @@
       </Field>
       <Field v-if="coreHas('stack')" label="Stack">
         <Select v-model="data.stack">
-          <option v-for="s in coreValues('stack', ['system', 'gvisor', 'mixed'])" :key="s" :value="s">{{ s }}</option>
+          <option v-for="s in nativeValues('stack')" :key="s" :value="s">{{ s }}</option>
         </Select>
       </Field>
     </div>
@@ -40,7 +40,7 @@
       <Field v-if="coreHas('dns_mode')" :label="$t('types.tun.dnsMode')">
         <Select v-model="dnsMode">
           <option value="">{{ $t('ui.none') }}</option>
-          <option v-for="m in coreValues('dns_mode', dnsModes)" :key="m" :value="m">{{ m }}</option>
+          <option v-for="m in nativeValues('dns_mode')" :key="m" :value="m">{{ m }}</option>
         </Select>
       </Field>
       <Field v-if="(dnsMode !== 'disabled') && coreHas('dns_address')" :label="$t('types.tun.dnsAddress') + ' ' + $t('commaSeparated')">
@@ -70,8 +70,7 @@ import UdpNat from '../out/UdpNat.vue'
 
 const props = defineProps<{ data: any }>()
 const { coreHas, coreValues } = useInboundFields(() => props.data)
-
-const dnsModes = ['disabled', 'native', 'hijack']
+const nativeValues = (key: string) => coreValues<string>(key, [])
 
 const addrs = computed({
   get: (): string => props.data.address?.join(',') ?? '',

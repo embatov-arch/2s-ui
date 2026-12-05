@@ -17,6 +17,36 @@ func (c *Core) NativeSchema(section string) ([]byte, error) {
 		t = reflect.TypeFor[option.Inbound]()
 	case "outbound":
 		t = reflect.TypeFor[option.Outbound]()
+	case "dns-server":
+		t = reflect.TypeFor[option.DNSServerOptions]()
+	case "config":
+		t = reflect.TypeFor[option.Options]()
+	case "endpoint":
+		t = reflect.TypeFor[option.Endpoint]()
+	case "service":
+		t = reflect.TypeFor[option.Service]()
+	case "dns":
+		t = reflect.TypeFor[option.DNSOptions]()
+	case "dns-rule":
+		t = reflect.TypeFor[option.DNSRule]()
+	case "dns-match":
+		t = reflect.TypeFor[option.RawDefaultDNSRule]()
+	case "route":
+		t = reflect.TypeFor[option.RouteOptions]()
+	case "route-rule":
+		t = reflect.TypeFor[option.Rule]()
+	case "route-match":
+		t = reflect.TypeFor[option.RawDefaultRule]()
+	case "rule-set":
+		t = reflect.TypeFor[option.RuleSet]()
+	case "experimental":
+		t = reflect.TypeFor[option.ExperimentalOptions]()
+	case "clash-api":
+		t = reflect.TypeFor[option.ClashAPIOptions]()
+	case "certificate-provider":
+		t = reflect.TypeFor[option.CertificateProvider]()
+	case "http-client":
+		t = reflect.TypeFor[option.HTTPClient]()
 	case "tls-server":
 		t = reflect.TypeFor[option.InboundTLSOptions]()
 	case "tls-client":

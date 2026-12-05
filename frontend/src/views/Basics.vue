@@ -2,7 +2,7 @@
   <div class="page-stack fade-up" style="gap: 14px; max-width: 880px;">
     <!-- toolbar -->
     <div v-if="!failed" class="toolbar" style="justify-content: center;">
-      <Btn :variant="unchanged ? 'ghost' : 'primary'" sm :loading="loading" :disabled="unchanged" @click="saveConfig">
+      <Btn :variant="unchanged ? 'ghost' : 'primary'" sm :loading="loading" :disabled="unchanged || !valid() || dirty.size > 0" @click="saveConfig">
         <Ico name="check" :size="15" /> {{ $t('actions.save') }}
       </Btn>
     </div>
@@ -14,6 +14,10 @@
     </div>
 
     <template v-if="ready">
+      <details v-for="group in basicsExtraGroups" :key="group.key" class="card panel">
+        <summary>{{ group.key }} · {{ $t('coreSchema.additional') }}</summary>
+        <CoreExtraField v-for="extra in group.fields" :key="extra.field.path" :data="group.data" :field="extra" @dirty="setDirty(group.key + extra.field.path, $event)" />
+      </details>
       <!-- ===================== Log ===================== -->
       <div class="card panel">
         <div class="panel-head">{{ $t('basic.log.title') }}</div>
@@ -247,6 +251,10 @@
 </template>
 
 <script lang="ts" setup>
+import { useNativeEditor } from '@/core-schema/inbound-fields'
+import CoreExtraField from '@/core-schema/CoreExtraField.vue'
+import { nativeExtraFields } from '@/core-schema/common-design.mjs'
+
 import Select from '@/components/ui/Select.vue'
 import { computed, onBeforeMount, ref, watch } from 'vue'
 import Data from '@/store/modules/data'
@@ -269,6 +277,21 @@ import { HttpClient } from '@/types/httpClient'
 const oldConfig = ref({})
 const loading = ref(false)
 const ready = ref(false)
+const nativeConfig = computed(() => ({log:appConfig.value.log,ntp:appConfig.value.ntp,experimental:appConfig.value.experimental}))
+const {schema, schemaLoading, access, valid, dirty, setDirty} = useNativeEditor('config', nativeConfig, () => ready.value)
+const basicsExtraGroups = computed(() => {
+  const groups = [
+    {key:'log', data:appConfig.value.log, access:access.value?.scope('log'), owned:'level output disabled timestamp'},
+    {key:'ntp', data:appConfig.value.ntp, access:access.value?.scope('ntp'), owned:'enabled server server_port interval detour bind_interface inet4_bind_address inet6_bind_address bind_address_no_port routing_mark reuse_addr connect_timeout udp_fragment domain_resolver tcp_fast_open tcp_multi_path disable_tcp_keep_alive tcp_keep_alive tcp_keep_alive_interval '},
+    ...[
+      ['cache_file','enabled path cache_id store_fakeip'],
+      ['clash_api','external_controller secret external_ui external_ui_download_url external_ui_download_detour default_mode access_control_allow_origin access_control_allow_private_network'],
+      ['v2ray_api','listen stats'], ['debug','listen memory_limit gc_percent'],
+    ].map(([key,owned])=>({key,data:(appConfig.value.experimental as Record<string,any>)?.[key],access:access.value?.scope('experimental')?.scope(key),owned})),
+  ]
+  return groups.filter(g=>g.data && typeof g.data==='object').map(g=>({...g,fields:nativeExtraFields(g.access,g.owned.trim().split(' '))})).filter(g=>g.fields.length)
+})
+
 const failed = ref(false)
 
 const appConfig = computed((): Config => {
@@ -347,6 +370,7 @@ const unchanged = computed(() => {
 })
 
 const saveConfig = async () => {
+  if (!valid() || dirty.value.size) return
   loading.value = true
   const success = await Data().save('config', 'set', appConfig.value)
   if (success) {
@@ -369,7 +393,7 @@ const inboundOptions = computed(() => toOptions(inboundTags.value))
 const outboundOptions = computed(() => toOptions(outboundTags.value))
 const clientOptions = computed(() => toOptions(clientNames.value))
 
-const levels = ["trace", "debug", "info", "warn", "error", "fatal", "panic"]
+const levels = computed(() => (access.value?.scope('log')?.choices('level') ?? []).filter(v=>typeof v==='string' && v))
 
 /* ---------------- log ---------------- */
 const logLevel = computed({

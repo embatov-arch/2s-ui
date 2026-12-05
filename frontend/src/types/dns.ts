@@ -18,38 +18,10 @@ export interface Dns {
   client_subnet?: string,
 }
 
-export const DnsTypes = {
-  Local: 'local',
-  MDNS: 'mdns',
-  Hosts: 'hosts',
-  TCP: 'tcp',
-  UDP: 'udp',
-  TLS: 'tls',
-  QUIC: 'quic',
-  HTTPS: 'https',
-  HTTP3: 'h3',
-  DHCP: 'dhcp',
-  FakeIP: 'fakeip',
-  Tailscale: 'tailscale',
-  Resolved: 'resolved',
-  // Resolve through the DNS an OpenConnect or OpenVPN endpoint was handed by
-  // its server, the same shape tailscale's server already has.
-  OpenConnect: 'openconnect',
-  OpenVPN: 'openvpn',
-}
+// Native DNS protocol names and technical fields come from sing-box at runtime.
+export type DnsServer = { type: string; [key: string]: any }
 
-export type DnsType = typeof DnsTypes[keyof typeof DnsTypes]
-
-type InterfaceMap = {
-  [Key in keyof typeof DnsTypes]: {
-    type: string
-    [otherProperties: string]: any
-  }
-}
-
-export type DnsServer = InterfaceMap[keyof InterfaceMap]
-
-const defaultValues: Record<DnsType, DnsServer> = {
+const defaultValues: Record<string, DnsServer> = {
   local: { type: 'local' },
   mdns: { type: 'mdns' },
   hosts: { type: 'hosts', path: ['/etc/hosts'] },
@@ -74,7 +46,7 @@ export function createDnsServer<T extends DnsServer>(type: string, json?: Partia
   // JSON.parse's `any` would make the literal `any` too and stop TypeScript
   // from checking it.
   const base: DnsServer = JSON.parse(JSON.stringify(defaultValues[type] ?? {}))
-  const defaultObject: DnsServer = { ...base, ...(json || {}) }
+  const defaultObject: DnsServer = { ...base, type, ...(json || {}) }
   return defaultObject
 }
 

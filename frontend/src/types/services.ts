@@ -98,28 +98,17 @@ export interface HysteriaRealm extends SrvBasics, Http2Fields {
   users: HysteriaRealmUser[]
 }
 
-type InterfaceMap = {
-  derp: DERP
-  resolved: Resolved
-  'ssm-api': SSMAPI
-  ocm: OCM
-  ccm: CCM
-  api: API
-  'oom-killer': OOMKiller
-  'hysteria-realm': HysteriaRealm
-}
-
-export type Srv = InterfaceMap[keyof InterfaceMap]
+export type Srv = SrvBasics & Record<string, any>
 
 const defaultValues: Record<SrvType, Srv> = {
-  derp: <DERP>{ type: 'derp', config_path: '', tls_id:0 },
-  resolved: <Resolved>{ type: 'resolved', listen: '::', listen_port: 53 },
-  'ssm-api': <SSMAPI>{ type: 'ssm-api', tls_id: 0, servers: {} },
-  ocm: { type: 'ocm', id: 0, tag: '', listen: '::', listen_port: 8080, tls_id: 0, users: [] } as OCM,
-  ccm: { type: 'ccm', id: 0, tag: '', listen: '::', listen_port: 8080, tls_id: 0, users: [] } as CCM,
-  api: <API>{ type: 'api', listen: '127.0.0.1', listen_port: 9090, tls_id: 0 },
-  'oom-killer': <OOMKiller>{ type: 'oom-killer' },
-  'hysteria-realm': { type: 'hysteria-realm', id: 0, tag: '', listen: '::', listen_port: 8443, tls_id: 0, users: [] } as HysteriaRealm,
+  derp: <Srv>{ type: 'derp', config_path: '', tls_id:0 },
+  resolved: <Srv>{ type: 'resolved', listen: '::', listen_port: 53 },
+  'ssm-api': <Srv>{ type: 'ssm-api', tls_id: 0, servers: {} },
+  ocm: { type: 'ocm', id: 0, tag: '', listen: '::', listen_port: 8080, tls_id: 0, users: [] } as Srv,
+  ccm: { type: 'ccm', id: 0, tag: '', listen: '::', listen_port: 8080, tls_id: 0, users: [] } as Srv,
+  api: <Srv>{ type: 'api', listen: '127.0.0.1', listen_port: 9090, tls_id: 0 },
+  'oom-killer': <Srv>{ type: 'oom-killer' },
+  'hysteria-realm': { type: 'hysteria-realm', id: 0, tag: '', listen: '::', listen_port: 8443, tls_id: 0, users: [] } as Srv,
 }
 
 export function createSrv<T extends Srv>(type: string, json?: Partial<T>): Srv {
@@ -129,6 +118,6 @@ export function createSrv<T extends Srv>(type: string, json?: Partial<T>): Srv {
   // JSON.parse's `any` would make the literal `any` too and stop TypeScript
   // from checking it.
   const base: Srv = JSON.parse(JSON.stringify(defaultValues[type] ?? {}))
-  const defaultObject: Srv = { ...base, ...(json || {}) }
+  const defaultObject: Srv = { ...base, type, ...(json || {}) }
   return defaultObject
 }
