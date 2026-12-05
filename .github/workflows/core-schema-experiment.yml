@@ -1,0 +1,24 @@
+name: Core Schema Experiment
+on:
+  push:
+    branches: [test/core-driven-architecture-v1]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  schema-tests:
+    runs-on: ubuntu-latest
+    env:
+      CORE_SCHEMA_TEST_DIR: ${{ runner.temp }}/core-schema-test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Export native schema without starting the core
+        run: go test ./core -run '^TestNativeSchemaExperiment$' -count=1 -v
+      - name: Resolve fixtures and actual core schemas
+        run: node --test frontend/src/core-schema/resolver.test.mjs
