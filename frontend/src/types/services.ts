@@ -22,15 +22,15 @@ interface SrvBasics extends Listen {
 
 export type Srv = SrvBasics & Record<string, any>
 
-const defaultValues: Record<SrvType, Srv> = {
-  derp: <Srv>{ type: 'derp', config_path: '', tls_id:0 },
-  resolved: <Srv>{ type: 'resolved', listen: '::', listen_port: 53 },
-  'ssm-api': <Srv>{ type: 'ssm-api', tls_id: 0, servers: {} },
-  ocm: { type: 'ocm', id: 0, tag: '', listen: '::', listen_port: 8080, tls_id: 0, users: [] } as Srv,
-  ccm: { type: 'ccm', id: 0, tag: '', listen: '::', listen_port: 8080, tls_id: 0, users: [] } as Srv,
-  api: <Srv>{ type: 'api', listen: '127.0.0.1', listen_port: 9090, tls_id: 0 },
-  'oom-killer': <Srv>{ type: 'oom-killer' },
-  'hysteria-realm': { type: 'hysteria-realm', id: 0, tag: '', listen: '::', listen_port: 8443, tls_id: 0, users: [] } as Srv,
+const defaultValues: Record<SrvType, Partial> = {
+  derp: { type: 'derp', config_path: '', tls_id:0 },
+  resolved: { type: 'resolved', listen: '::', listen_port: 53 },
+  'ssm-api': { type: 'ssm-api', tls_id: 0, servers: {} },
+  ocm: { type: 'ocm', id: 0, tag: '', listen: '::', listen_port: 8080, tls_id: 0, users: [] },
+  ccm: { type: 'ccm', id: 0, tag: '', listen: '::', listen_port: 8080, tls_id: 0, users: [] },
+  api: { type: 'api', listen: '127.0.0.1', listen_port: 9090, tls_id: 0 },
+  'oom-killer': { type: 'oom-killer' },
+  'hysteria-realm': { type: 'hysteria-realm', id: 0, tag: '', listen: '::', listen_port: 8443, tls_id: 0, users: [] },
 }
 
 export function createSrv<T extends Srv>(type: string, json?: Partial<T>): Srv {

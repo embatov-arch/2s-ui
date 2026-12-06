@@ -273,7 +273,7 @@ const ruleSets = computed((): string[] => {
 })
 
 /* ---------------- dns base fields ---------------- */
-const strategies = computed(() => (access.value?.choices('strategy') ?? []).filter(v=>typeof v==='string' && v))
+const strategies = computed(() => (access.value?.choices('strategy') ?? []).filter((v): v is string => typeof v === 'string' && v.length > 0))
 
 const finalDns = computed({
   get() { return dns.value?.final ?? '' },

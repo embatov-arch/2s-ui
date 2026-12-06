@@ -78,22 +78,22 @@ interface InboundBasics extends Listen {
 export type Inbound = InboundBasics & NativeOptions
 
 // Create defaultValues object dynamically
-const defaultValues: Record<InType, Inbound> = {
-  direct: <Inbound>{ type: InTypes.Direct },
-  mixed: <Inbound>{ type: InTypes.Mixed },
-  socks: <Inbound>{ type: InTypes.SOCKS },
-  http: <Inbound>{ type: InTypes.HTTP, tls_id: 0 },
-  shadowsocks: <Inbound>{ type: InTypes.Shadowsocks, method: 'none' },
-  snell: <Inbound>{ type: InTypes.Snell, version: 6 },
-  vmess: <Inbound>{ type: InTypes.VMess, tls_id: 0, transport: {} },
-  trojan: <Inbound>{ type: InTypes.Trojan, tls_id: 0, transport: {} },
-  naive: <Inbound>{ type: InTypes.Naive, tls_id: 0 },
-  hysteria: <Inbound>{ type: InTypes.Hysteria, up_mbps: 100, down_mbps: 100, tls_id: 0 },
-  shadowtls: <Inbound>{ type: InTypes.ShadowTLS, version: 3, handshake: { server_port: 443 }, handshake_for_server_name: {} },
-  tuic: <Inbound>{ type: InTypes.TUIC, congestion_control: "cubic", tls_id: 0 },
-  hysteria2: <Inbound>{ type: InTypes.Hysteria2, tls_id: 0 },
-  vless: <Inbound>{ type: InTypes.VLESS, tls_id: 0, transport: {} },
-  anytls: <Inbound>{ type: InTypes.AnyTls, tls_id: 0, padding_scheme: [
+const defaultValues: Record<InType, Partial> = {
+  direct: { type: InTypes.Direct },
+  mixed: { type: InTypes.Mixed },
+  socks: { type: InTypes.SOCKS },
+  http: { type: InTypes.HTTP, tls_id: 0 },
+  shadowsocks: { type: InTypes.Shadowsocks, method: 'none' },
+  snell: { type: InTypes.Snell, version: 6 },
+  vmess: { type: InTypes.VMess, tls_id: 0, transport: {} },
+  trojan: { type: InTypes.Trojan, tls_id: 0, transport: {} },
+  naive: { type: InTypes.Naive, tls_id: 0 },
+  hysteria: { type: InTypes.Hysteria, up_mbps: 100, down_mbps: 100, tls_id: 0 },
+  shadowtls: { type: InTypes.ShadowTLS, version: 3, handshake: { server_port: 443 }, handshake_for_server_name: {} },
+  tuic: { type: InTypes.TUIC, congestion_control: "cubic", tls_id: 0 },
+  hysteria2: { type: InTypes.Hysteria2, tls_id: 0 },
+  vless: { type: InTypes.VLESS, tls_id: 0, transport: {} },
+  anytls: { type: InTypes.AnyTls, tls_id: 0, padding_scheme: [
     "stop=8",
     "0=30-30",
     "1=100-400",
@@ -104,11 +104,11 @@ const defaultValues: Record<InType, Inbound> = {
     "6=500-1000",
     "7=500-1000"
   ]},
-  mieru: <Inbound>{ type: InTypes.Mieru, transport: "TCP" },
-  tun: <Inbound>{ type: InTypes.Tun, mtu: 9000, stack: 'system', udp_timeout: '5m', auto_route: false },
-  redirect: <Inbound>{ type: InTypes.Redirect },
-  tproxy: <Inbound>{ type: InTypes.TProxy },
-  cloudflared: <Inbound>{ type: InTypes.Cloudflared, token: '', protocol: 'auto' },
+  mieru: { type: InTypes.Mieru, transport: "TCP" },
+  tun: { type: InTypes.Tun, mtu: 9000, stack: 'system', udp_timeout: '5m', auto_route: false },
+  redirect: { type: InTypes.Redirect },
+  tproxy: { type: InTypes.TProxy },
+  cloudflared: { type: InTypes.Cloudflared, token: '', protocol: 'auto' },
 }
 
 // Secrets sing-box requires on the inbound itself (as opposed to per-client

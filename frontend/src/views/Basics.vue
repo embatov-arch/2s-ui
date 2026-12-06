@@ -393,7 +393,7 @@ const inboundOptions = computed(() => toOptions(inboundTags.value))
 const outboundOptions = computed(() => toOptions(outboundTags.value))
 const clientOptions = computed(() => toOptions(clientNames.value))
 
-const levels = computed(() => (access.value?.scope('log')?.choices('level') ?? []).filter(v=>typeof v==='string' && v))
+const levels = computed(() => (access.value?.scope('log')?.choices('level') ?? []).filter((v): v is string => typeof v === 'string' && v.length > 0))
 
 /* ---------------- log ---------------- */
 const logLevel = computed({
