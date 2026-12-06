@@ -1,6 +1,15 @@
 package model
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"fmt"
+	"sync"
+
+	"github.com/sagernet/sing-box/include"
+	"github.com/sagernet/sing-box/option"
+)
+
+var nativeEndpointTLSRegistry = sync.OnceValue(include.EndpointRegistry)
 
 // OpenConnect and OpenVPN do not use sing-box's standard TLS options. They each
 // define their own struct with a different field set, and sing-box rejects
@@ -45,8 +54,42 @@ func projectEndpointTLS(endpointType string, tlsConfig *Tls) (json.RawMessage, e
 		}
 		return projectTLSFields(source, openConnectTLSFields, openConnectTLSRenames)
 	default:
+		options, ok := nativeEndpointTLSRegistry().CreateOptions(endpointType)
+		if !ok {
+			return nil, nil
+		}
+		return projectStandardEndpointTLS(options, tlsConfig)
+	}
+}
+
+// A native standard TLS container specifies its role without a protocol list.
+// This is the same stored server/client TLS configuration used by Inbound.
+func projectStandardEndpointTLS(options any, tlsConfig *Tls) (json.RawMessage, error) {
+	_, server := options.(option.InboundTLSOptionsWrapper)
+	_, client := options.(option.OutboundTLSOptionsWrapper)
+	if server && client {
+		return nil, fmt.Errorf("endpoint has both server and client TLS containers")
+	}
+	var raw json.RawMessage
+	switch {
+	case server:
+		raw = tlsConfig.Server
+	case client:
+		raw = tlsConfig.Client
+	default:
 		return nil, nil
 	}
+	if len(raw) == 0 {
+		return nil, nil
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &fields); err != nil {
+		return nil, err
+	}
+	if len(fields) == 0 {
+		return nil, nil
+	}
+	return append(json.RawMessage(nil), raw...), nil
 }
 
 // Fields carried over verbatim, keyed by the name they have in the panel's TLS

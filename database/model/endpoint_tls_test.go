@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"slices"
 	"testing"
+
+	"github.com/sagernet/sing-box/option"
 )
 
 func decode(t *testing.T, raw json.RawMessage) map[string]any {
@@ -331,4 +333,25 @@ func TestEndpointMarshalKeepsInlineTLSWhenProjectionIsEmpty(t *testing.T) {
 	if tlsBlock["certificate_path"] != "/inline.pem" {
 		t.Errorf("inline tls must be untouched, got %v", tlsBlock)
 	}
+}
+
+func TestProjectStandardEndpointTLS(t *testing.T) {
+	config := panelTLS()
+	for _, tc := range []struct {
+		name string
+		options any
+		want json.RawMessage
+	}{
+		{"server", &option.InboundTLSOptionsContainer{}, config.Server},
+		{"client", &option.OutboundTLSOptionsContainer{}, config.Client},
+		{"no TLS", struct{}{}, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := projectStandardEndpointTLS(tc.options, config)
+			if err != nil { t.Fatal(err) }
+			if string(got) != string(tc.want) { t.Fatalf("got %s, want %s", got, tc.want) }
+		})
+	}
+	got, err := projectStandardEndpointTLS(&option.OutboundTLSOptionsContainer{}, &Tls{})
+	if err != nil || got != nil { t.Fatalf("empty template: got %s, err %v", got, err) }
 }

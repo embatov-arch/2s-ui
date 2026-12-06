@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	C "github.com/sagernet/sing-box/constant"
+	"github.com/sagernet/sing-box/include"
 )
 
 // assertRegistered reports every expected type the registry is missing, so a
@@ -42,11 +43,10 @@ func TestOutboundRegistry(t *testing.T) {
 }
 
 func TestEndpointRegistry(t *testing.T) {
-	assertRegistered(t, "endpoint", EndpointRegistry().OptionTypes(),
-		C.TypeWireGuard, C.TypeTailscale,
-		// new in 1.14
-		C.TypeOpenConnect, C.TypeOpenVPNClient, C.TypeOpenVPNServer,
-	)
+	got, want := EndpointRegistry().OptionTypes(), include.EndpointRegistry().OptionTypes()
+	if !slices.Equal(got, want) {
+		t.Fatalf("endpoint registry differs from native registry: got %v, want %v", got, want)
+	}
 }
 
 func TestDNSTransportRegistry(t *testing.T) {

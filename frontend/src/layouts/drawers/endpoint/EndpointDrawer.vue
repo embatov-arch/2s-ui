@@ -13,13 +13,10 @@
   >
     <MHint v-if="!schema && !schemaLoading">{{ $t('coreSchema.unavailable') }}</MHint>
     <template v-if="schema">
-    <!-- type: switchable only while adding (legacy select was disabled on edit) -->
-    <div v-if="isNew" style="margin-bottom: 15px;">
-      <Segmented v-model="endpointType" block :options="typeOptions" />
-    </div>
-    <Field v-else :label="$t('type')">
-      <Select v-model="endpoint.type" disabled>
-        <option :value="endpoint.type">{{ typeTitle(endpoint.type) }}</option>
+    <Field :label="$t('ui.protocolType')">
+      <Select class="mono" v-model="endpointType" :disabled="!isNew">
+        <option v-if="!endpointTypes.includes(endpoint.type)" :value="endpoint.type" disabled>{{ endpoint.type }}</option>
+        <option v-for="type in endpointTypes" :key="type" :value="type">{{ typeTitle(type) }}</option>
       </Select>
     </Field>
 
@@ -27,6 +24,10 @@
       <input class="input mono" v-model="endpoint.tag" />
     </Field>
 
+    <template v-if="design?.listen">
+      <Listen :data="endpoint" :in-tags="inTags" />
+      <hr class="form-divider" />
+    </template>
     <Wireguard
       v-if="endpoint.type == epTypes.Wireguard"
       :data="endpoint"
@@ -38,13 +39,16 @@
     />
     <Warp v-if="endpoint.type == epTypes.Warp" :data="endpoint" />
     <TailscaleVue v-if="endpoint.type == epTypes.Tailscale" :data="endpoint" />
-    <EndpointTls v-if="HasTls.includes(endpoint.type)" :endpoint="endpoint" :tls-configs="tlsConfigs" />
     <OpenConnect v-if="endpoint.type == epTypes.OpenConnect" :data="endpoint" />
     <OpenVpn v-if="isOpenVpn" :data="endpoint" />
-    <Dial v-if="dialVisible" :dial="endpoint" />
-    <details v-if="extraFields.length" style="margin-top: 16px;">
+    <CoreExtraField v-for="extra in design?.primary ?? []" :key="endpoint.type + extra.field.path" :data="endpoint" :field="extra" @dirty="setDirty(extra.field.path, $event)" />
+    <EndpointTls v-if="design?.tls" :endpoint="endpoint" :tls-configs="tlsConfigs" />
+    <QuicFields v-if="design?.quic" :data="endpoint" quic />
+    <UdpNat v-if="design?.udpNat" :data="endpoint" />
+    <Dial v-if="design?.dialVisible" :dial="endpoint" />
+    <details v-if="design?.extraFields.length" style="margin-top: 16px;">
       <summary>{{ $t('coreSchema.additional') }}</summary>
-      <CoreExtraField v-for="extra in extraFields" :key="endpoint.type + extra.field.path" :data="endpoint" :field="extra" @dirty="setDirty(extra.field.path, $event)" />
+      <CoreExtraField v-for="extra in design.extraFields" :key="endpoint.type + extra.field.path" :data="endpoint" :field="extra" @dirty="setDirty(extra.field.path, $event)" />
     </details>
     </template>
   </MDrawer>
@@ -54,7 +58,7 @@
 import { provide as provideProtocolEditor } from 'vue'
 import { useNativeEditor } from '@/core-schema/inbound-fields'
 import CoreExtraField from '@/core-schema/CoreExtraField.vue'
-import { nativeExtraFields } from '@/core-schema/common-design.mjs'
+import { endpointPresentation } from '@/core-schema/common-design.mjs'
 import MHint from '@/components/ui/MHint.vue'
 import Select from '@/components/ui/Select.vue'
 import { computed, ref, watch } from 'vue'
@@ -64,7 +68,9 @@ import RandomUtil from '@/plugins/randomUtil'
 import { EpTypes, Endpoint, createEndpoint } from '@/types/endpoints'
 import MDrawer from '@/components/ui/MDrawer.vue'
 import Field from '@/components/ui/Field.vue'
-import Segmented from '@/components/ui/Segmented.vue'
+import Listen from '@/components/forms/out/Listen.vue'
+import QuicFields from '@/components/forms/out/QuicFields.vue'
+import UdpNat from '@/components/forms/out/UdpNat.vue'
 import Dial from '@/components/forms/out/Dial.vue'
 import Wireguard from '@/components/forms/out/protocols/Wireguard.vue'
 import Warp from '@/components/forms/out/protocols/Warp.vue'
@@ -85,8 +91,6 @@ const props = defineProps<{
 const emit = defineEmits<{ close: [] }>()
 
 const epTypes = EpTypes
-// Endpoints that terminate or present TLS can reuse a panel TLS config.
-const HasTls = [EpTypes.OpenConnect, EpTypes.OpenVPNClient, EpTypes.OpenVPNServer]
 
 const isOpenVpn = computed((): boolean =>
   [EpTypes.OpenVPNClient, EpTypes.OpenVPNServer].includes(endpoint.value.type))
@@ -96,15 +100,13 @@ const { schema, schemaLoading, protocols, access, validType, dirty, setDirty } =
 const typeTitle = (type: string) => Object.entries(epTypes).find(([,value]) => value === type)?.[0] ?? type
 const endpointTypes = computed(() => protocols.value.includes('wireguard') ? [...protocols.value, EpTypes.Warp] : protocols.value)
 const dialFields = 'detour bind_interface inet4_bind_address inet6_bind_address bind_address_no_port routing_mark reuse_addr connect_timeout udp_fragment domain_resolver tcp_fast_open tcp_multi_path disable_tcp_keep_alive tcp_keep_alive tcp_keep_alive_interval'.split(' ')
-const dialVisible = computed(() => dialFields.some(k => access.value?.has(k)))
-const widgetFields: Record<string,string> = {"wireguard": "private_key udp_timeout workers mtu system peers listen_port name address udp_mapping udp_filtering udp_nat_max", "warp": "private_key udp_timeout workers mtu system peers listen_port name address", "tailscale": "auth_key control_url hostname state_directory exit_node relay_server_port system_interface system_interface_name system_interface_mtu listen_port ephemeral accept_routes exit_node_allow_lan_access advertise_exit_node advertise_routes relay_server_static_endpoints advertise_tags taildrop_directory ssh_server udp_timeout", "openconnect": "server flavor mtu username password auth_group cookie name system no_udp udp_timeout ipv6_disabled allow_insecure_crypto", "openvpn-client": "server server_port mode cipher data_ciphers data_ciphers_fallback network address static_key static_key_path mtu username password name peer_address peer_address_ipv6 auth key_direction system", "openvpn-server": "listen listen_port mode cipher data_ciphers data_ciphers_fallback network address static_key static_key_path mtu max_clients duplicate_cn system users name auth key_direction"}
-const extraFields = computed(() => nativeExtraFields(access.value, ['type','tag',...dialFields, ...(widgetFields[endpoint.value.type] ?? '').split(' ')]).filter(f => !['routing_mark','netns','domain_resolver','stun_domain_resolver'].includes(f.key)))
+const widgetFields: Record<string,string> = {"wireguard": "private_key udp_timeout workers mtu system peers listen_port name address udp_mapping udp_filtering udp_nat_max", "warp": "private_key udp_timeout workers mtu system peers listen_port name address", "tailscale": "auth_key control_url hostname state_directory exit_node relay_server_port system_interface system_interface_name system_interface_mtu listen_port ephemeral accept_routes exit_node_allow_lan_access advertise_exit_node advertise_routes relay_server_static_endpoints advertise_tags taildrop_directory ssh_server udp_timeout", "openconnect": "server flavor mtu username password auth_group cookie name system no_udp udp_timeout ipv6_disabled allow_insecure_crypto", "openvpn-client": "server server_port mode cipher data_ciphers data_ciphers_fallback network address static_key static_key_path mtu username password name auth key_direction system", "openvpn-server": "mode cipher data_ciphers data_ciphers_fallback network address static_key static_key_path mtu max_clients duplicate_cn system name auth key_direction"}
+const design = computed(() => schema.value ? endpointPresentation(schema.value, normalize(endpoint.value), (widgetFields[endpoint.value.type] ?? '').split(' '), dialFields) : undefined)
+const inTags = computed((): string[] => (Data().inbounds ?? []).filter((i: any) => i.node_id == null && i.enable !== false).map((i: any) => i.tag))
 
 const loading = ref(false)
 
 const isNew = computed(() => props.id === 0)
-const typeOptions = computed((): [string | number, string][] =>
-  endpointTypes.value.map((value): [string | number, string] => [value, typeTitle(value)]))
 
 const updateData = async (id: number) => {
   if (id > 0) {
@@ -123,7 +125,7 @@ const changeType = async () => {
 
   // Use previous data. The TLS reference is kept only when the type being
   // switched to can still use one, so it does not linger as a dead column.
-  const keepTls = HasTls.includes(endpoint.value.type) ? (<any>endpoint.value).tls_id : undefined
+  const keepTls = access.value?.has('tls') ? endpoint.value.tls_id : undefined
   let prevConfig: Record<string,any> = { tag: tag }
   switch (endpoint.value.type) {
     case EpTypes.Wireguard: {

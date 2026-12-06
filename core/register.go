@@ -17,6 +17,7 @@ import (
 	"github.com/sagernet/sing-box/adapter/outbound"
 	"github.com/sagernet/sing-box/adapter/service"
 	"github.com/sagernet/sing-box/dns"
+	"github.com/sagernet/sing-box/include"
 	"github.com/sagernet/sing-box/dns/transport"
 	"github.com/sagernet/sing-box/dns/transport/dhcp"
 	"github.com/sagernet/sing-box/dns/transport/fakeip"
@@ -118,13 +119,10 @@ func OutboundRegistry() *outbound.Registry {
 }
 
 func EndpointRegistry() *endpoint.Registry {
-	registry := endpoint.NewRegistry()
-
+	registry := include.EndpointRegistry()
+	// Keep the panel's existing WireGuard support even without with_wireguard.
+	// The native registry replaces the stub constructor for the same type.
 	wireguard.RegisterEndpoint(registry)
-	registerOpenConnectEndpoint(registry)
-	registerOpenVPNEndpoints(registry)
-	registerTailscaleEndpoint(registry)
-
 	return registry
 }
 

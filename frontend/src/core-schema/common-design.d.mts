@@ -17,3 +17,9 @@ export function ruleParts(root: import('./resolver.mjs').Schema, schema?: import
 export function matcherKind(root: import('./resolver.mjs').Schema, field?: import('./resolver.mjs').ResolvedField): string
 
 export function nativeMatcherCount(root: import('./resolver.mjs').Schema | null, access: import('./field-access.mjs').FieldAccess | undefined, rule: any): number | string
+
+export function endpointPresentation(root: Schema, config: Record<string, any>, widgetFields: Iterable<string>, dialFields: string[]): {
+  listen: boolean; dialVisible: boolean; quic: boolean; udpNat: boolean; tls: boolean
+  primary: { key: string; field: ResolvedField; choices?: unknown[] }[]
+  extraFields: { key: string; field: ResolvedField; choices?: unknown[] }[]
+}

@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { describeForm, dnsServerPresentation, nativeExtraFields, ruleParts, matcherKind } from './common-design.mjs'
+import { describeForm, dnsServerPresentation, nativeExtraFields, ruleParts, matcherKind, endpointPresentation } from './common-design.mjs'
 import { describeInbound } from './inbound-design.mjs'
 import { fieldAccess } from './field-access.mjs'
 const string={type:'string'}, integer={type:'integer'}, boolean={type:'boolean'}
@@ -103,4 +103,37 @@ test('card matcher count follows core rule schema, not a local action list', asy
  assert.equal(nativeMatcherCount(root,access,{action:'route',outbound:'direct',domain:['a'],novel:true,invert:true}),2)
  assert.equal(nativeMatcherCount(root,access,{type:'logical',rules:[{},{}]}),2)
  assert.equal(nativeMatcherCount(null,undefined,{}),'—')
+})
+
+test('Endpoint reuses Listen, TLS, QUIC and UDP NAT from native fields',()=>{
+ const s={oneOf:[obj({type:c('future-server'),listen:string,listen_port:integer,tls:obj({enabled:boolean}),initial_packet_size:integer,udp_mapping:string,users:{type:'array',items:obj({username:string,password:string})},novel:boolean}),obj({type:c('future-client'),server:string,server_port:integer,tls:obj({enabled:boolean}),detour:string,novel:integer})]}
+ const server=endpointPresentation(s,{type:'future-server',tls_id:1},[],['detour'])
+ assert.ok(server.listen && server.tls && server.quic && server.udpNat)
+ assert.equal(server.dialVisible,false)
+ assert.deepEqual(server.extraFields.map(f=>f.key),['users','novel'])
+ const client=endpointPresentation(s,{type:'future-client'},[],['detour'])
+ assert.ok(client.tls && client.dialVisible && !client.listen)
+ assert.deepEqual(client.primary.map(f=>f.key),['server','server_port'])
+ assert.deepEqual(client.extraFields.map(f=>f.key),['tls','novel'])
+})
+
+test('Endpoint does not duplicate existing widgets or hide newly required fields',()=>{
+ const s={...obj({type:c('wireguard'),listen_port:integer,udp_mapping:string,domain_resolver:string,novel:string}),required:['novel']}
+ const cfg={type:'wireguard',listen_port:20,domain_resolver:'keep'}
+ const before=JSON.stringify(cfg)
+ const p=endpointPresentation(s,cfg,['listen_port','udp_mapping'],['domain_resolver'])
+ assert.ok(!p.listen && !p.udpNat && !p.dialVisible)
+ assert.deepEqual(p.primary.map(f=>f.key),['novel'])
+ assert.deepEqual(p.extraFields,[])
+ assert.equal(JSON.stringify(cfg),before)
+})
+
+test('real Endpoint schema drives TLS and listener layout',{skip:!process.env.CORE_SCHEMA_TEST_DIR},()=>{
+ const s=JSON.parse(readFileSync(join(process.env.CORE_SCHEMA_TEST_DIR,'endpoint.json'),'utf8'))
+ const wg=endpointPresentation(s,{type:'wireguard'},['listen_port','udp_mapping','udp_filtering','udp_nat_max'],['detour'])
+ assert.ok(!wg.tls && !wg.listen && !wg.udpNat)
+ const ov=endpointPresentation(s,{type:'openvpn-server',tls_id:1},[],['detour'])
+ assert.ok(ov.listen && ov.tls)
+ assert.ok(!ov.extraFields.some(f=>['listen','listen_port','tls'].includes(f.key)))
+ assert.ok([...ov.primary,...ov.extraFields].some(f=>f.key==='users'))
 })

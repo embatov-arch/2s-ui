@@ -3,6 +3,7 @@
 // protocol support. Only the current core's resolved fields do that.
 import { resolve, catalog, dereference } from './resolver.mjs'
 import { fieldAccess } from './field-access.mjs'
+import { hiddenProtocolFields } from './presentation-policy.mjs'
 export const keys = {
   listen: ['listen','listen_port','bind_interface','reuse_addr','detour','tcp_fast_open','tcp_multi_path','udp_fragment','udp_timeout','disable_tcp_keep_alive','tcp_keep_alive','tcp_keep_alive_interval'],
   network: ['network'],
@@ -115,4 +116,37 @@ export function nativeMatcherCount(root, access, rule) {
   if (!parts) return '—'
   const match = parts.match({})
   return Object.keys(rule ?? {}).filter(key => key !== 'type' && key !== 'invert' && match.has(key)).length
+}
+
+// Endpoint uses the same component slots as the Inbound editor. The existing
+// specialised widgets own only the controls they already render.
+export function endpointPresentation(root, config, widgetFields, dialFields) {
+  const access = fieldAccess(root, config)
+  const plan = describeForm(root, config)
+  const owned = new Set(['type', 'tag', ...widgetFields])
+  const {components} = plan
+  const listen = components.listen && !owned.has('listen')
+  if (listen) keys.listen.forEach(k => owned.add(k))
+  const dial = dialFields.filter(k => !hiddenProtocolFields.has(k))
+  // The TCP and keep-alive switches in Dial require their whole group.
+  for (const group of [['tcp_fast_open','tcp_multi_path'], ['disable_tcp_keep_alive','tcp_keep_alive','tcp_keep_alive_interval']]) {
+    if (!group.every(access.has)) for (const k of group) {
+      const i = dial.indexOf(k)
+      if (i >= 0) dial.splice(i, 1)
+    }
+  }
+  const dialVisible = !listen && dial.some(k => access.has(k) && !owned.has(k))
+  if (dialVisible) dial.forEach(k => owned.add(k))
+  const quic = components.quic && !keys.quic.some(k => owned.has(k))
+  const udpNat = components.udpNat && !keys.udpNat.some(k => owned.has(k))
+  if (quic) keys.quic.forEach(k => owned.add(k))
+  if (udpNat) keys.udpNat.forEach(k => owned.add(k))
+  const tls = components.tls
+  // A selected TLS template owns the TLS block. Otherwise the native inline
+  // field remains editable; never discard saved inline settings.
+  if (tls && config.tls_id > 0) owned.add('tls')
+  const extras = nativeExtraFields(access, owned).filter(f => !hiddenProtocolFields.has(f.key))
+  const primary = extras.filter(f => f.field.required || keys.server.includes(f.key))
+  const extraFields = extras.filter(f => !primary.includes(f))
+  return {listen, dialVisible, quic, udpNat, tls, primary, extraFields}
 }

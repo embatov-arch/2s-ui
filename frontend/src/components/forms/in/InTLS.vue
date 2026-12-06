@@ -1,6 +1,6 @@
 <template>
   <Field :label="$t('objects.tls')">
-    <Select v-model="inbound.tls_id">
+    <Select v-model="tlsId">
       <option v-for="it in tlsItems" :key="it.value" :value="it.value">{{ it.title }}</option>
     </Select>
   </Field>
@@ -14,6 +14,10 @@ import Field from '@/components/ui/Field.vue'
 
 const props = defineProps<{ inbound: any; tlsConfigs?: any[] }>()
 const { t } = useI18n({ useScope: 'global' })
+const tlsId = computed({
+  get: (): number => props.inbound.tls_id ?? 0,
+  set: (value: number) => { props.inbound.tls_id = value },
+})
 
 const tlsItems = computed((): any[] => [
   { title: t('none'), value: 0 },

@@ -1,12 +1,6 @@
 <template>
   <div>
-    <SectionLabel style="margin-bottom: 12px;">{{ $t('objects.tls') }}</SectionLabel>
-    <Field :label="$t('template')">
-      <Select v-model="tlsId">
-        <option :value="0">{{ $t('none') }}</option>
-        <option v-for="c in (tlsConfigs ?? [])" :key="c.id" :value="c.id">{{ c.name }}</option>
-      </Select>
-    </Field>
+    <InTLS :inbound="endpoint" :tls-configs="tlsConfigs" />
     <!-- OpenConnect and OpenVPN define their own TLS options rather than using
          sing-box's, so only the overlapping fields are carried over. The ones
          that would silently not apply are called out instead of dropped in
@@ -19,9 +13,7 @@
 
 <script lang="ts" setup>
 import { computed } from 'vue'
-import Field from '@/components/ui/Field.vue'
-import Select from '@/components/ui/Select.vue'
-import SectionLabel from '@/components/ui/SectionLabel.vue'
+import InTLS from '@/components/forms/in/InTLS.vue'
 import MHint from '@/components/ui/MHint.vue'
 
 // Fields that carry real behaviour but have no equivalent on a given endpoint
@@ -33,11 +25,6 @@ const unsupportedByType: Record<string, { side: 'server' | 'client'; fields: str
 }
 
 const props = defineProps<{ endpoint: any; tlsConfigs?: any[] }>()
-
-const tlsId = computed({
-  get: (): number => props.endpoint.tls_id ?? 0,
-  set: (v: number) => { props.endpoint.tls_id = v },
-})
 
 const unsupported = computed((): string[] => {
   const rule = unsupportedByType[props.endpoint.type]
