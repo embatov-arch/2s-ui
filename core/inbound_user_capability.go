@@ -6,6 +6,7 @@ import (
     "sync"
 
     "github.com/sagernet/sing-box/option"
+    "github.com/sagernet/sing/common/auth"
     "github.com/sagernet/sing/service"
 )
 
@@ -34,6 +35,13 @@ func (c *Core) InboundHasUsers(inboundType string) bool {
 // Named child objects are not: e.g. a users key in a nested handshake must
 // not make the listener itself a per-client user carrier.
 func optionsHaveUsers(t reflect.Type) bool {
+    return optionsUserField(t, func(kind reflect.Type) bool {
+        for kind.Kind() == reflect.Pointer { kind = kind.Elem() }
+        return kind.Kind() == reflect.Slice || kind.Kind() == reflect.Array
+    })
+}
+
+func optionsUserField(t reflect.Type, accepts func(reflect.Type) bool) bool {
     seen := make(map[reflect.Type]bool)
     var visit func(reflect.Type) bool
     visit = func(t reflect.Type) bool {
@@ -51,11 +59,7 @@ func optionsHaveUsers(t reflect.Type) bool {
                 continue
             }
             if field.IsExported() && name == "users" {
-                kind := field.Type
-                for kind.Kind() == reflect.Pointer {
-                    kind = kind.Elem()
-                }
-                return kind.Kind() == reflect.Slice || kind.Kind() == reflect.Array
+                return accepts(field.Type)
             }
             if field.Anonymous && name == "" && visit(field.Type) {
                 return true
@@ -64,4 +68,21 @@ func optionsHaveUsers(t reflect.Type) bool {
         return false
     }
     return visit(t)
+}
+
+var fallbackEndpointOptions = sync.OnceValue(EndpointRegistry)
+
+// EndpointHasPasswordUsers uses the native registry, not protocol names.
+func (c *Core) EndpointHasPasswordUsers(endpointType string) bool {
+    var registry option.EndpointOptionsRegistry
+    if c == nil || c.GetCtx() == nil {
+        registry = fallbackEndpointOptions()
+    } else {
+        registry = service.FromContext[option.EndpointOptionsRegistry](c.GetCtx())
+    }
+    if registry == nil { return false }
+    options, ok := registry.CreateOptions(endpointType)
+    return ok && optionsUserField(reflect.TypeOf(options), func(kind reflect.Type) bool {
+        return kind == reflect.TypeFor[[]auth.User]()
+    })
 }

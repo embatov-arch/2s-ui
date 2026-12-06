@@ -59,6 +59,7 @@ type Client struct {
 	Name     string          `json:"name" form:"name"`
 	Config   json.RawMessage `json:"config,omitempty" form:"config"`
 	Inbounds json.RawMessage `json:"inbounds" form:"inbounds"`
+	Endpoints json.RawMessage `json:"endpoints" form:"endpoints"`
 	Links    json.RawMessage `json:"links,omitempty" form:"links"`
 	Volume   int64           `json:"volume" form:"volume"`
 	Expiry   int64           `json:"expiry" form:"expiry"`
@@ -131,6 +132,9 @@ func (c Client) MarshalJSON() ([]byte, error) {
 	}
 	if !validOrEmpty(p.Inbounds) {
 		p.Inbounds = json.RawMessage("[]")
+	}
+	if len(p.Endpoints) == 0 || !validOrEmpty(p.Endpoints) || string(p.Endpoints) == "null" {
+		p.Endpoints = json.RawMessage("[]")
 	}
 	if !validOrEmpty(p.Links) {
 		p.Links = nil

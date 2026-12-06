@@ -65,7 +65,7 @@ func (s *ClientService) GetAll() (*[]model.Client, error) {
 // The three reset columns are there for the list to show when the next reset
 // lands. They are read-only on this shape: the bulk edit submits these rows,
 // and findInboundsChanges restores every reset column from the stored row.
-const clientListColumns = "`id`, `enable`, `name`, `desc`, `group`, `remark`, `inbounds`, `up`, `down`, `volume`, `expiry`, `created_at`, `online_at`, `limit_ip`, `auto_reset`, `delay_start`, `next_reset`, `traffic_reset_at`, `master_id`"
+const clientListColumns = "`id`, `enable`, `name`, `desc`, `group`, `remark`, `inbounds`, `endpoints`, `up`, `down`, `volume`, `expiry`, `created_at`, `online_at`, `limit_ip`, `auto_reset`, `delay_start`, `next_reset`, `traffic_reset_at`, `master_id`"
 
 // GetAllWithConfig adds config for the cluster reconcile diff only: clientDiffers
 // compares it, and an absent key reads as "always different", which would re-push
@@ -199,6 +199,7 @@ func (s *ClientService) Save(tx *gorm.DB, act string, data json.RawMessage, host
 				return nil, err
 			}
 		}
+		if err = s.prepareEndpointCredentials(tx, &client); err != nil { return nil, err }
 		if err = setConfigIdentity(&client); err != nil {
 			return nil, err
 		}
@@ -278,6 +279,7 @@ func (s *ClientService) Save(tx *gorm.DB, act string, data json.RawMessage, host
 		}
 		loc := panelLocation()
 		for _, client := range clients {
+			if err = s.prepareEndpointCredentials(tx, client); err != nil { return nil, err }
 			if err = setConfigIdentity(client); err != nil {
 				return nil, err
 			}
@@ -353,6 +355,7 @@ func (s *ClientService) Save(tx *gorm.DB, act string, data json.RawMessage, host
 			if err != nil {
 				return nil, err
 			}
+			if err = s.prepareEndpointCredentials(tx, client); err != nil { return nil, err }
 			if err = setConfigIdentity(client); err != nil {
 				return nil, err
 			}
@@ -575,6 +578,9 @@ func defaultClientJSONFields(client *model.Client) {
 	if len(client.Inbounds) == 0 {
 		client.Inbounds = json.RawMessage("[]")
 	}
+	if len(client.Endpoints) == 0 {
+		client.Endpoints = json.RawMessage("[]")
+	}
 }
 
 // ensureNameAvailable keeps local core names unique; cluster identity is MasterId.
@@ -750,28 +756,12 @@ func (s *ClientService) AddInboundsToClients(tx *gorm.DB, clientIds []uint, inbo
 		localTags[inbounds[i].Tag] = true
 	}
 	for _, client := range clients {
-		// Add inbounds
-		var clientInbounds []uint
-		json.Unmarshal(client.Inbounds, &clientInbounds)
-		held := make(map[uint]bool, len(clientInbounds))
-		for _, id := range clientInbounds {
-			held[id] = true
-		}
-		added := false
-		for i := range inbounds {
-			if !held[inbounds[i].Id] {
-				clientInbounds = append(clientInbounds, inbounds[i].Id)
-				held[inbounds[i].Id] = true
-				added = true
-			}
-		}
-		if !added {
-			continue
-		}
-		client.Inbounds, err = json.MarshalIndent(clientInbounds, "", "  ")
-		if err != nil {
-			return nil, err
-		}
+		var ids []uint
+		for i := range inbounds { ids = append(ids, inbounds[i].Id) }
+		var added bool
+		client.Inbounds, added, err = addAssignedIDs(client.Inbounds, ids)
+		if err != nil { return nil, err }
+		if !added { continue }
 		// Add links
 		var clientLinks []map[string]string
 		newClientLinks := []map[string]string{}
@@ -821,19 +811,7 @@ func (s *ClientService) UpdateClientsOnInboundDelete(tx *gorm.DB, id uint, tag s
 		return err
 	}
 	for _, client := range clients {
-		// Delete inbounds
-		// Both start non-nil: a nil slice marshals to `null`, and a client whose
-		// only inbound is deleted would be stored with `"inbounds": null`, which
-		// the edit drawer cannot render (issue #264).
-		var clientInbounds []uint
-		newClientInbounds := []uint{}
-		json.Unmarshal(client.Inbounds, &clientInbounds)
-		for _, clientInbound := range clientInbounds {
-			if clientInbound != id {
-				newClientInbounds = append(newClientInbounds, clientInbound)
-			}
-		}
-		client.Inbounds, err = json.MarshalIndent(newClientInbounds, "", "  ")
+		client.Inbounds, _, err = removeAssignedID(client.Inbounds, id)
 		if err != nil {
 			return err
 		}
@@ -1708,6 +1686,7 @@ func (s *ClientService) findInboundsChanges(tx *gorm.DB, client *model.Client, f
 		// a reset or a first connection would write the old boundary back.
 		client.Links = oldClient.Links
 		client.Config = oldClient.Config
+		if len(client.Endpoints) == 0 { client.Endpoints = oldClient.Endpoints }
 		client.AutoReset = oldClient.AutoReset
 		client.ResetDays = oldClient.ResetDays
 		client.ResetDayOfMonth = oldClient.ResetDayOfMonth
