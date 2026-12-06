@@ -29,7 +29,7 @@ func TestEndpointAssignmentsPreserveInboundIDsAndCredentials(t *testing.T) {
     client := model.Client{Name:"alice",Enable:true,Config:json.RawMessage(`{"mixed":{"username":"alice","password":"old"}}`),Inbounds:json.RawMessage(`[1]`),Links:json.RawMessage(`[]`)}
     if err := db.Create(&client).Error; err != nil { t.Fatal(err) }
     svc := &ClientService{}
-    bound, err := svc.AddEndpointsToClients(db, []uint{client.Id}, []uint{ep.Id,ep.Id})
+    bound, err := svc.addClientAssignments(db, assignmentEndpoint, []uint{client.Id}, []uint{ep.Id,ep.Id}, "example.com")
     if err != nil || len(bound) != 1 { t.Fatalf("bind: %v %v",bound,err) }
     var got model.Client
     if err := db.First(&got, client.Id).Error; err != nil { t.Fatal(err) }
@@ -38,11 +38,24 @@ func TestEndpointAssignmentsPreserveInboundIDsAndCredentials(t *testing.T) {
     secret := cfg[ep.Type]["password"]
     if secret == nil || secret == "" || cfg["mixed"]["password"] != "old" { t.Fatal("credential missing or overwritten") }
     if string(got.Inbounds) != "[1]" { t.Fatal("inbound assignment changed") }
-    if _, err := svc.AddEndpointsToClients(db, []uint{client.Id}, []uint{ep.Id}); err != nil { t.Fatal(err) }
+    if _, err := svc.addClientAssignments(db, assignmentEndpoint, []uint{client.Id}, []uint{ep.Id}, "example.com"); err != nil { t.Fatal(err) }
     if err := db.First(&got, client.Id).Error; err != nil { t.Fatal(err) }
     if err := json.Unmarshal(got.Config,&cfg); err != nil { t.Fatal(err) }
     if cfg[ep.Type]["password"] != secret { t.Fatal("key rotated") }
-    if err := svc.RemoveEndpointFromClients(db, ep.Id); err != nil { t.Fatal(err) }
+    if err := svc.removeClientAssignment(db, assignmentEndpoint, ep.Id, ep.Tag); err != nil { t.Fatal(err) }
     if err := db.First(&got, client.Id).Error; err != nil { t.Fatal(err) }
     if string(got.Endpoints) != "[]" || string(got.Inbounds) != "[1]" { t.Fatal("wrong ID namespace removed") }
+    inbound := model.Inbound{Id:ep.Id,Type:"direct",Tag:"direct-test",Enable:false}
+    if err := db.Create(&inbound).Error; err != nil { t.Fatal(err) }
+    if _, err := svc.addClientAssignments(db, assignmentEndpoint, []uint{client.Id}, []uint{ep.Id}, "example.com"); err != nil { t.Fatal(err) }
+    if err := svc.UpdateClientsOnInboundDelete(db,inbound.Id,inbound.Tag); err != nil { t.Fatal(err) }
+    if err := db.First(&got, client.Id).Error; err != nil { t.Fatal(err) }
+    ids, err := assignedIDs(got.Endpoints)
+    if err != nil || !reflect.DeepEqual(ids,[]uint{ep.Id}) || string(got.Inbounds) != "[]" { t.Fatal("inbound deletion changed endpoint assignment") }
+    if _, err := svc.AddInboundsToClients(db, []uint{client.Id}, []uint{inbound.Id}, "example.com"); err != nil { t.Fatal(err) }
+    if err := db.First(&got, client.Id).Error; err != nil { t.Fatal(err) }
+    ids, err = assignedIDs(got.Inbounds)
+    if err != nil || !reflect.DeepEqual(ids,[]uint{inbound.Id}) { t.Fatal("inbound assignment failed") }
+    ids, err = assignedIDs(got.Endpoints)
+    if err != nil || !reflect.DeepEqual(ids,[]uint{ep.Id}) { t.Fatal("inbound assignment changed endpoint assignment") }
 }
