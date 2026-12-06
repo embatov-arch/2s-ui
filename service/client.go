@@ -87,8 +87,8 @@ func (s *ClientService) GetAllWithConfig() (*[]model.Client, error) {
 // []uint and mean different things, so they travel named rather than as two
 // bare return values a call site could quietly swap.
 type ClientWrite struct {
-	Ids        []uint
-	InboundIds []uint
+	Ids         []uint
+	InboundIds  []uint
 	EndpointIds []uint
 }
 
@@ -97,7 +97,10 @@ func (s *ClientService) Save(tx *gorm.DB, act string, data json.RawMessage, host
 	var inboundIds []uint
 	var savedIds []uint
 	var endpointIds []uint
-	collectEndpoints := func(raw json.RawMessage) { ids, _ := assignedIDs(raw); endpointIds = common.UnionUintArray(endpointIds, ids) }
+	collectEndpoints := func(raw json.RawMessage) {
+		ids, _ := assignedIDs(raw)
+		endpointIds = common.UnionUintArray(endpointIds, ids)
+	}
 
 	switch act {
 	case "new", "edit":
@@ -132,7 +135,7 @@ func (s *ClientService) Save(tx *gorm.DB, act string, data json.RawMessage, host
 				DelayStart: client.DelayStart, AutoReset: client.AutoReset, ResetDays: client.ResetDays,
 				ResetDayOfMonth: client.ResetDayOfMonth, NextReset: client.NextReset,
 				TrafficResetAt: client.TrafficResetAt,
-				Up: client.Up, Down: client.Down, TotalUp: client.TotalUp, TotalDown: client.TotalDown,
+				Up:             client.Up, Down: client.Down, TotalUp: client.TotalUp, TotalDown: client.TotalDown,
 			}
 		}
 		if err = json.Unmarshal(data, &client); err != nil {
@@ -151,15 +154,25 @@ func (s *ClientService) Save(tx *gorm.DB, act string, data json.RawMessage, host
 			return nil, common.NewError("master client ID cannot be changed")
 		}
 		if client.MasterId != 0 {
-			if client.Group != clusterGroup { return nil, common.NewError("master client ID requires a managed client") }
+			if client.Group != clusterGroup {
+				return nil, common.NewError("master client ID requires a managed client")
+			}
 			if stored == nil || stored.MasterId == 0 {
 				var count int64
 				q := tx.Model(model.Client{}).Where("master_id = ?", client.MasterId)
-				if stored != nil { q = q.Where("id <> ?", client.Id) }
-				if err = q.Count(&count).Error; err != nil { return nil, err }
-				if count != 0 { return nil, common.NewError("master client ID already exists") }
+				if stored != nil {
+					q = q.Where("id <> ?", client.Id)
+				}
+				if err = q.Count(&count).Error; err != nil {
+					return nil, err
+				}
+				if count != 0 {
+					return nil, common.NewError("master client ID already exists")
+				}
 			}
-			if act == "new" { client.Id = 0 }
+			if act == "new" {
+				client.Id = 0
+			}
 		}
 		normalizeResetSchedule(&client, fields, stored)
 		if stored != nil {
@@ -239,7 +252,9 @@ func (s *ClientService) Save(tx *gorm.DB, act string, data json.RawMessage, host
 			return nil, err
 		}
 		if stored != nil && client.TrafficResetAt > stored.TrafficResetAt {
-			if err = clearTrafficSnapshots(tx, []uint{client.Id}); err != nil { return nil, err }
+			if err = clearTrafficSnapshots(tx, []uint{client.Id}); err != nil {
+				return nil, err
+			}
 		}
 		// After the write: on a create the id is assigned by the insert.
 		savedIds = []uint{client.Id}
@@ -256,7 +271,9 @@ func (s *ClientService) Save(tx *gorm.DB, act string, data json.RawMessage, host
 		names := make([]string, 0, len(clients))
 		seen := make(map[string]bool, len(clients))
 		for _, client := range clients {
-			if client.MasterId != 0 { return nil, common.NewError("master client ID is assigned by sync, not bulk import") }
+			if client.MasterId != 0 {
+				return nil, common.NewError("master client ID is assigned by sync, not bulk import")
+			}
 			if err = normalizeClientName(client); err != nil {
 				return nil, err
 			}
@@ -359,7 +376,9 @@ func (s *ClientService) Save(tx *gorm.DB, act string, data json.RawMessage, host
 		var prepared []*model.Client
 		for _, client := range clients {
 			var old model.Client
-			if err = tx.Model(model.Client{}).Select("endpoints").Where("id = ?", client.Id).First(&old).Error; err != nil { return nil, err }
+			if err = tx.Model(model.Client{}).Select("endpoints").Where("id = ?", client.Id).First(&old).Error; err != nil {
+				return nil, err
+			}
 			collectEndpoints(old.Endpoints)
 			changedInboundIds, err := s.findInboundsChanges(tx, client, true)
 			if err != nil {
@@ -636,7 +655,9 @@ func (s *ClientService) preserveServerManagedFields(tx *gorm.DB, client *model.C
 	client.TgId = existing.TgId
 	client.TrafficResetAt = existing.TrafficResetAt
 	client.MasterId = existing.MasterId
-	if existing.MasterId != 0 { client.Group = existing.Group }
+	if existing.MasterId != 0 {
+		client.Group = existing.Group
+	}
 	return nil
 }
 
@@ -876,7 +897,7 @@ func (s *ClientService) DepleteClients(endpointIDs ...*[]uint) ([]uint, []string
 		json.Unmarshal(client.Inbounds, &userInbounds)
 		// Find changed inbounds
 		inboundIds = common.UnionUintArray(inboundIds, userInbounds)
-		collectAssignedEndpoints(endpointIDs,client.Endpoints)
+		collectAssignedEndpoints(endpointIDs, client.Endpoints)
 		changes = append(changes, model.Changes{
 			DateTime: dt,
 			Actor:    "DepleteJob",
@@ -1437,11 +1458,13 @@ func (s *ClientService) ResetClients(tx *gorm.DB, dt int64, loc *time.Location, 
 			var clientInboundIds []uint
 			json.Unmarshal(client.Inbounds, &clientInboundIds)
 			inboundIds = common.UnionUintArray(inboundIds, clientInboundIds)
-			collectAssignedEndpoints(endpointIDs,client.Endpoints)
+			collectAssignedEndpoints(endpointIDs, client.Endpoints)
 		}
 	}
 	trafficIDs := make([]uint, 0, len(resetClients))
-	for _, client := range resetClients { trafficIDs = append(trafficIDs, client.Id) }
+	for _, client := range resetClients {
+		trafficIDs = append(trafficIDs, client.Id)
+	}
 	if err = clearTrafficSnapshots(tx, trafficIDs); err != nil {
 		return nil, nil, false, err
 	}
@@ -1504,7 +1527,7 @@ func (s *ClientService) ResetAllClientsTraffic(within func(tx *gorm.DB) error, e
 			var userInbounds []uint
 			json.Unmarshal(client.Inbounds, &userInbounds)
 			inboundIds = common.UnionUintArray(inboundIds, userInbounds)
-			collectAssignedEndpoints(endpointIDs,client.Endpoints)
+			collectAssignedEndpoints(endpointIDs, client.Endpoints)
 		}
 
 		result := tx.Model(model.Client{}).
@@ -1578,7 +1601,9 @@ func (s *ClientService) findInboundsChanges(tx *gorm.DB, client *model.Client, f
 		// a reset or a first connection would write the old boundary back.
 		client.Links = oldClient.Links
 		client.Config = oldClient.Config
-		if len(client.Endpoints) == 0 { client.Endpoints = oldClient.Endpoints }
+		if len(client.Endpoints) == 0 {
+			client.Endpoints = oldClient.Endpoints
+		}
 		client.AutoReset = oldClient.AutoReset
 		client.ResetDays = oldClient.ResetDays
 		client.ResetDayOfMonth = oldClient.ResetDayOfMonth

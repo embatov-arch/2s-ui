@@ -38,14 +38,21 @@ func (s *DepleteJob) Run() {
 		// UpdateInboundsUsers already filters to node_id IS NULL — only local
 		// inbounds are touched here.
 		var updateErr error
-        restart,updateErr=(&service.ConfigService{}).UpdateClientAccess(database.GetDB(),inboundIds,endpointIDs)
-        if updateErr!=nil { logger.Error("unable to update client access: ",updateErr);restart=true }
+		restart, updateErr = (&service.ConfigService{}).UpdateClientAccess(database.GetDB(), inboundIds, endpointIDs)
+		if updateErr != nil {
+			logger.Error("unable to update client access: ", updateErr)
+			restart = true
+		}
 	})
 	if err != nil {
 		logger.Warning("Disable depleted users failed: ", err)
 		return
 	}
-	if restart { if err:=(&service.ConfigService{}).RestartCore();err!=nil { logger.Error("unable to refresh client access: ",err) } }
+	if restart {
+		if err := (&service.ConfigService{}).RestartCore(); err != nil {
+			logger.Error("unable to refresh client access: ", err)
+		}
+	}
 	// Fan the new enable state out to nodes: reconcile sees it in the expected
 	// set and pushes an edit; the node then hot-restarts and drops (or readmits)
 	// connections. Both directions have to go — a round that only re-enabled

@@ -2,9 +2,9 @@ package service
 
 import (
 	"encoding/json"
-	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
 	"errors"
 	"fmt"
+	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
 	"os"
 	"strconv"
 	"strings"
@@ -702,37 +702,60 @@ func keepInboundCap(inbound, old *model.Inbound) error {
 
 // Both object kinds load the same enabled clients by their assigned IDs.
 // Only the native authentication field differs.
-func (s *InboundService) addAssignedUsers(db *gorm.DB, raw []byte, id uint, protocol string, kind assignmentKind, managed bool) ([]byte,error) {
-    if !managed { return raw,nil }
-    if kind == assignmentInbound && !s.hasUser(protocol) { return raw,nil }
-    var config map[string]interface{}
-    if err := json.Unmarshal(raw,&config); err != nil { return nil,err }
-    condition := "? IN (SELECT je.value FROM "+jsonsql.Each("clients."+string(kind))+" AS je)"
-    if kind == assignmentEndpoint && protocol == "wireguard" {
-        var clients []model.Client
-        if err := db.Model(model.Client{}).Select("config").Where("enable = true AND "+condition,id).Find(&clients).Error; err != nil { return nil,err }
-        peers, _ := config["peers"].([]interface{})
-        key:=strconv.FormatUint(uint64(id),10)
-        for _, client:=range clients {
-            var cfg map[string]map[string]interface{}
-            if err:=json.Unmarshal(client.Config,&cfg);err!=nil { return nil,err }
-            peer,_:=cfg["wireguard"][key].(map[string]interface{})
-            private,_:=peer["private_key"].(string)
-            address,_:=peer["address"].(string)
-            if private=="" || address=="" { continue }
-            sk,err:=wgtypes.ParseKey(private);if err!=nil { return nil,err }
-            peers=append(peers,map[string]interface{}{"public_key":sk.PublicKey().String(),"allowed_ips":[]string{address}})
-        }
-        config["peers"]=peers
-    } else {
-        users,err:=s.fetchUsers(db,protocol,condition,config,id)
-        if err!=nil { return nil,err }
-        if kind == assignmentEndpoint && len(users)==0 {
-            password,err:=closedUserPassword();if err!=nil { return nil,err }
-            denied,err:=json.Marshal(map[string]string{"username":"__sui_no_assigned_clients__","password":password});if err!=nil { return nil,err }
-            users=[]json.RawMessage{denied}
-        }
-        config["users"]=users
-    }
-    return json.Marshal(config)
+func (s *InboundService) addAssignedUsers(db *gorm.DB, raw []byte, id uint, protocol string, kind assignmentKind, managed bool) ([]byte, error) {
+	if !managed {
+		return raw, nil
+	}
+	if kind == assignmentInbound && !s.hasUser(protocol) {
+		return raw, nil
+	}
+	var config map[string]interface{}
+	if err := json.Unmarshal(raw, &config); err != nil {
+		return nil, err
+	}
+	condition := "? IN (SELECT je.value FROM " + jsonsql.Each("clients."+string(kind)) + " AS je)"
+	if kind == assignmentEndpoint && protocol == "wireguard" {
+		var clients []model.Client
+		if err := db.Model(model.Client{}).Select("config").Where("enable = true AND "+condition, id).Find(&clients).Error; err != nil {
+			return nil, err
+		}
+		peers, _ := config["peers"].([]interface{})
+		key := strconv.FormatUint(uint64(id), 10)
+		for _, client := range clients {
+			var cfg map[string]map[string]interface{}
+			if err := json.Unmarshal(client.Config, &cfg); err != nil {
+				return nil, err
+			}
+			peer, _ := cfg["wireguard"][key].(map[string]interface{})
+			private, _ := peer["private_key"].(string)
+			address, _ := peer["address"].(string)
+			if private == "" || address == "" {
+				continue
+			}
+			sk, err := wgtypes.ParseKey(private)
+			if err != nil {
+				return nil, err
+			}
+			peers = append(peers, map[string]interface{}{"public_key": sk.PublicKey().String(), "allowed_ips": []string{address}})
+		}
+		config["peers"] = peers
+	} else {
+		users, err := s.fetchUsers(db, protocol, condition, config, id)
+		if err != nil {
+			return nil, err
+		}
+		if kind == assignmentEndpoint && len(users) == 0 {
+			password, err := closedUserPassword()
+			if err != nil {
+				return nil, err
+			}
+			denied, err := json.Marshal(map[string]string{"username": "__sui_no_assigned_clients__", "password": password})
+			if err != nil {
+				return nil, err
+			}
+			users = []json.RawMessage{denied}
+		}
+		config["users"] = users
+	}
+	return json.Marshal(config)
 }

@@ -53,21 +53,21 @@ type LoginAttempt struct {
 
 type Client struct {
 	// MasterId is the upstream master's client ID, not this panel's primary key.
-	MasterId uint `json:"masterId" gorm:"default:0;not null"`
-	Id       uint            `json:"id" form:"id" gorm:"primaryKey;autoIncrement"`
-	Enable   bool            `json:"enable" form:"enable"`
-	Name     string          `json:"name" form:"name"`
-	Config   json.RawMessage `json:"config,omitempty" form:"config"`
-	Inbounds json.RawMessage `json:"inbounds" form:"inbounds"`
+	MasterId  uint            `json:"masterId" gorm:"default:0;not null"`
+	Id        uint            `json:"id" form:"id" gorm:"primaryKey;autoIncrement"`
+	Enable    bool            `json:"enable" form:"enable"`
+	Name      string          `json:"name" form:"name"`
+	Config    json.RawMessage `json:"config,omitempty" form:"config"`
+	Inbounds  json.RawMessage `json:"inbounds" form:"inbounds"`
 	Endpoints json.RawMessage `json:"endpoints" form:"endpoints"`
-	Links    json.RawMessage `json:"links,omitempty" form:"links"`
-	Volume   int64           `json:"volume" form:"volume"`
-	Expiry   int64           `json:"expiry" form:"expiry"`
-	Down     int64           `json:"down" form:"down"`
-	Up       int64           `json:"up" form:"up"`
-	Desc     string          `json:"desc" form:"desc"`
-	Group    string          `json:"group" form:"group"`
-	Remark   string          `json:"remark" form:"remark"`
+	Links     json.RawMessage `json:"links,omitempty" form:"links"`
+	Volume    int64           `json:"volume" form:"volume"`
+	Expiry    int64           `json:"expiry" form:"expiry"`
+	Down      int64           `json:"down" form:"down"`
+	Up        int64           `json:"up" form:"up"`
+	Desc      string          `json:"desc" form:"desc"`
+	Group     string          `json:"group" form:"group"`
+	Remark    string          `json:"remark" form:"remark"`
 
 	// Timestamps (unix seconds): creation time and last time the client had traffic
 	CreatedAt int64 `json:"createdAt" form:"createdAt" gorm:"default:0;not null"`
@@ -109,9 +109,9 @@ type Client struct {
 	// Last reset of this client's counters, in Unix milliseconds. Scheduled
 	// resets use the scheduled boundary so both panels recognize the same event.
 	TrafficResetAt int64 `json:"trafficResetAt" gorm:"default:0;not null"`
-	NextReset int64 `json:"nextReset" form:"nextReset" gorm:"default:0;not null"`
-	TotalUp   int64 `json:"totalUp" form:"totalUp" gorm:"default:0;not null"`
-	TotalDown int64 `json:"totalDown" form:"totalDown" gorm:"default:0;not null"`
+	NextReset      int64 `json:"nextReset" form:"nextReset" gorm:"default:0;not null"`
+	TotalUp        int64 `json:"totalUp" form:"totalUp" gorm:"default:0;not null"`
+	TotalDown      int64 `json:"totalDown" form:"totalDown" gorm:"default:0;not null"`
 }
 
 // MarshalJSON writes a client whose stored JSON columns do not hold JSON as
@@ -186,7 +186,7 @@ type Tokens struct {
 }
 
 type NodeTrafficCounter struct {
-	Up int64 `json:"up"`
+	Up   int64 `json:"up"`
 	Down int64 `json:"down"`
 }
 

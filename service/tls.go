@@ -89,11 +89,20 @@ func (s *TlsService) Save(tx *gorm.DB, action string, data json.RawMessage, host
 			}
 			if len(endpointIds) > 0 {
 				var endpoints []model.Endpoint
-                if err = tx.Preload("Tls").Where("id IN ?",endpointIds).Find(&endpoints).Error;err!=nil { return false,err }
-                for i:=range endpoints { ep:=&endpoints[i]; if len(ep.OutJson)>=5 {
-                    if err=util.FillOutJson(ep,hostname);err!=nil { return false,err }
-                    if err=tx.Model(ep).Update("out_json",ep.OutJson).Error;err!=nil { return false,err }
-                } }
+				if err = tx.Preload("Tls").Where("id IN ?", endpointIds).Find(&endpoints).Error; err != nil {
+					return false, err
+				}
+				for i := range endpoints {
+					ep := &endpoints[i]
+					if len(ep.OutJson) >= 5 {
+						if err = util.FillOutJson(ep, hostname); err != nil {
+							return false, err
+						}
+						if err = tx.Model(ep).Update("out_json", ep.OutJson).Error; err != nil {
+							return false, err
+						}
+					}
+				}
 				restartCore, err = s.EndpointService.RestartEndpoints(tx, endpointIds)
 				if err != nil {
 					return false, err

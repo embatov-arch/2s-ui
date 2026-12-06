@@ -8,8 +8,8 @@ import (
 	"github.com/shenaba/2s-ui/database"
 	"github.com/shenaba/2s-ui/database/jsonsql"
 	"github.com/shenaba/2s-ui/database/model"
-	"github.com/shenaba/2s-ui/util/common"
 	"github.com/shenaba/2s-ui/util"
+	"github.com/shenaba/2s-ui/util/common"
 
 	"gorm.io/gorm"
 )
@@ -44,10 +44,14 @@ func (o *EndpointService) GetAll() (*[]map[string]interface{}, error) {
 			}
 		}
 		kind := util.EndpointClientType(endpoint)
-        var options map[string]interface{}
-        if len(endpoint.Options)>0 { if err := json.Unmarshal(endpoint.Options,&options);err!=nil { return nil,err } }
-        users,_:=options["users"].([]interface{})
-        epData["clientAssignable"] = kind != "" && len(users)==0 && (kind=="wireguard" || corePtr.EndpointHasPasswordUsers(endpoint.Type))
+		var options map[string]interface{}
+		if len(endpoint.Options) > 0 {
+			if err := json.Unmarshal(endpoint.Options, &options); err != nil {
+				return nil, err
+			}
+		}
+		users, _ := options["users"].([]interface{})
+		epData["clientAssignable"] = kind != "" && len(users) == 0 && (kind == "wireguard" || corePtr.EndpointHasPasswordUsers(endpoint.Type))
 		data = append(data, epData)
 	}
 	return &data, nil
@@ -66,7 +70,9 @@ func (o *EndpointService) GetAllConfig(db *gorm.DB) ([]json.RawMessage, error) {
 			return nil, err
 		}
 		endpointJson, err = (&InboundService{}).addAssignedUsers(db, endpointJson, endpoint.Id, endpoint.Type, assignmentEndpoint, len(endpoint.OutJson) >= 5)
-		if err != nil { return nil, err }
+		if err != nil {
+			return nil, err
+		}
 		endpointsJson = append(endpointsJson, endpointJson)
 	}
 	return endpointsJson, nil
@@ -75,9 +81,13 @@ func (o *EndpointService) GetAllConfig(db *gorm.DB) ([]json.RawMessage, error) {
 // Save writes an endpoint and applies it to the running core. restartCore is
 // as in OutboundService.Save.
 func (s *EndpointService) Save(tx *gorm.DB, act string, data json.RawMessage, context ...string) (restartCore bool, err error) {
-    var initUsers, hostname string
-    if len(context)>0 { initUsers=context[0] }
-    if len(context)>1 { hostname=context[1] }
+	var initUsers, hostname string
+	if len(context) > 0 {
+		initUsers = context[0]
+	}
+	if len(context) > 1 {
+		hostname = context[1]
+	}
 
 	switch act {
 	case "new", "edit":
@@ -105,21 +115,37 @@ func (s *EndpointService) Save(tx *gorm.DB, act string, data json.RawMessage, co
 			err = tx.Model(model.Endpoint{}).Where("id = ?", endpoint.Id).First(&old).Error
 			oldTags := []string{old.Tag}
 			if err == nil && len(old.OutJson) >= 5 {
-				if old.Type != endpoint.Type { return false, common.NewError("cannot change the type of a client-assigned endpoint") }
+				if old.Type != endpoint.Type {
+					return false, common.NewError("cannot change the type of a client-assigned endpoint")
+				}
 				var options map[string]interface{}
-				if err = json.Unmarshal(endpoint.Options,&options);err!=nil { return false,err }
-				if users,_:=options["users"].([]interface{});len(users)>0 { return false,common.NewError("assigned endpoint users are managed by ClientService") }
-				if err = util.FillOutJson(&endpoint, hostname); err != nil { return false, err }
-				if endpoint.Type=="wireguard" {
-					condition:="? IN (SELECT je.value FROM "+jsonsql.Each("clients.endpoints")+" AS je)"
+				if err = json.Unmarshal(endpoint.Options, &options); err != nil {
+					return false, err
+				}
+				if users, _ := options["users"].([]interface{}); len(users) > 0 {
+					return false, common.NewError("assigned endpoint users are managed by ClientService")
+				}
+				if err = util.FillOutJson(&endpoint, hostname); err != nil {
+					return false, err
+				}
+				if endpoint.Type == "wireguard" {
+					condition := "? IN (SELECT je.value FROM " + jsonsql.Each("clients.endpoints") + " AS je)"
 					var clients []model.Client
-					if err=tx.Model(model.Client{}).Select("id","config").Where(condition,endpoint.Id).Find(&clients).Error;err!=nil {return false,err}
-					for _,client:=range clients {
+					if err = tx.Model(model.Client{}).Select("id", "config").Where(condition, endpoint.Id).Find(&clients).Error; err != nil {
+						return false, err
+					}
+					for _, client := range clients {
 						var cfg map[string]map[string]interface{}
-						if err=json.Unmarshal(client.Config,&cfg);err!=nil {return false,err}
-						peer,_:=cfg["wireguard"][fmt.Sprint(endpoint.Id)].(map[string]interface{})
-						address,_:=peer["address"].(string)
-						if address!="" { if _,err=allocatePeerAddress(tx,&endpoint,client.Id,address,nil);err!=nil {return false,err} }
+						if err = json.Unmarshal(client.Config, &cfg); err != nil {
+							return false, err
+						}
+						peer, _ := cfg["wireguard"][fmt.Sprint(endpoint.Id)].(map[string]interface{})
+						address, _ := peer["address"].(string)
+						if address != "" {
+							if _, err = allocatePeerAddress(tx, &endpoint, client.Id, address, nil); err != nil {
+								return false, err
+							}
+						}
 					}
 				}
 			}
@@ -152,23 +178,33 @@ func (s *EndpointService) Save(tx *gorm.DB, act string, data json.RawMessage, co
 			}
 		}
 
-        if act == "new" {
-            endpoint.Id = 0
-            ids, err := parseClientIds(initUsers)
-            if err != nil { return false, err }
-            if len(ids)>0 {
-                if err = tx.Save(&endpoint).Error; err != nil { return false,err }
-                if _,err = (&ClientService{}).addClientAssignments(tx,assignmentEndpoint,ids,[]uint{endpoint.Id},hostname);err!=nil { return false,err }
-                if err = tx.Preload("Tls").First(&endpoint,endpoint.Id).Error;err!=nil { return false,err }
-            }
-        }
+		if act == "new" {
+			endpoint.Id = 0
+			ids, err := parseClientIds(initUsers)
+			if err != nil {
+				return false, err
+			}
+			if len(ids) > 0 {
+				if err = tx.Save(&endpoint).Error; err != nil {
+					return false, err
+				}
+				if _, err = (&ClientService{}).addClientAssignments(tx, assignmentEndpoint, ids, []uint{endpoint.Id}, hostname); err != nil {
+					return false, err
+				}
+				if err = tx.Preload("Tls").First(&endpoint, endpoint.Id).Error; err != nil {
+					return false, err
+				}
+			}
+		}
 		if corePtr.IsRunning() {
 			configData, err := endpoint.MarshalJSON()
 			if err != nil {
 				return false, err
 			}
 			configData, err = (&InboundService{}).addAssignedUsers(tx, configData, endpoint.Id, endpoint.Type, assignmentEndpoint, len(endpoint.OutJson) >= 5)
-			if err != nil { return false, err }
+			if err != nil {
+				return false, err
+			}
 			var old model.Endpoint
 			if act == "edit" {
 				err = tx.Model(model.Endpoint{}).Preload("Tls").Where("id = ?", endpoint.Id).Find(&old).Error
@@ -223,9 +259,13 @@ func (s *EndpointService) Save(tx *gorm.DB, act string, data json.RawMessage, co
 			}
 		}
 		var old model.Endpoint
-		if err = tx.Model(model.Endpoint{}).Select("id").Where("tag = ?", tag).Scan(&old).Error; err != nil { return false, err }
+		if err = tx.Model(model.Endpoint{}).Select("id").Where("tag = ?", tag).Scan(&old).Error; err != nil {
+			return false, err
+		}
 		if old.Id != 0 {
-			if err = (&ClientService{}).removeClientAssignment(tx, assignmentEndpoint, old.Id, tag); err != nil { return false, err }
+			if err = (&ClientService{}).removeClientAssignment(tx, assignmentEndpoint, old.Id, tag); err != nil {
+				return false, err
+			}
 		}
 		err = tx.Where("tag = ?", tag).Delete(model.Endpoint{}).Error
 		if err != nil {
@@ -266,7 +306,9 @@ func (s *EndpointService) RestartEndpoints(tx *gorm.DB, ids []uint) (restartCore
 			return false, err
 		}
 		endpointConfig, err = (&InboundService{}).addAssignedUsers(tx, endpointConfig, endpoint.Id, endpoint.Type, assignmentEndpoint, len(endpoint.OutJson) >= 5)
-		if err != nil { return false, err }
+		if err != nil {
+			return false, err
+		}
 		err = corePtr.AddEndpoint(endpointConfig)
 		if err != nil {
 			return false, err

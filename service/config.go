@@ -474,8 +474,11 @@ func (s *ConfigService) ResetTraffic(reset func() ([]uint, error), endpointIDs .
 		var inboundIds []uint
 		inboundIds, resetErr = reset()
 		if resetErr == nil {
-			var endpoints []uint; if len(endpointIDs)>0 && endpointIDs[0]!=nil { endpoints=*endpointIDs[0] }
-			restart,updateErr=s.UpdateClientAccess(database.GetDB(),inboundIds,endpoints)
+			var endpoints []uint
+			if len(endpointIDs) > 0 && endpointIDs[0] != nil {
+				endpoints = *endpointIDs[0]
+			}
+			restart, updateErr = s.UpdateClientAccess(database.GetDB(), inboundIds, endpoints)
 		}
 	})
 	if resetErr != nil || (updateErr == nil && !restart) {
@@ -698,7 +701,9 @@ func (s *ConfigService) Save(obj string, act string, data json.RawMessage, initU
 		if err == nil {
 			savedIds = write.Ids
 			restartCore, err = s.UpdateClientAccess(tx, write.InboundIds, write.EndpointIds)
-            if err != nil { return nil, common.NewErrorf("failed to update client access: %v",err) }
+			if err != nil {
+				return nil, common.NewErrorf("failed to update client access: %v", err)
+			}
 		}
 	case "tls":
 		restartCore, err = s.TlsService.Save(tx, act, data, hostname)
@@ -828,8 +833,14 @@ func (s *ConfigService) GetChanges(actor string, chngKey string, count string) [
 }
 
 // One access refresh path; use each existing native runtime operation.
-func (s *ConfigService) UpdateClientAccess(tx *gorm.DB, inbounds,endpoints []uint) (bool,error) {
-    if len(inbounds)>0 { if err:=s.InboundService.UpdateInboundsUsers(tx,inbounds);err!=nil { return false,err } }
-    if len(endpoints)>0 { return s.EndpointService.RestartEndpoints(tx,endpoints) }
-    return false,nil
+func (s *ConfigService) UpdateClientAccess(tx *gorm.DB, inbounds, endpoints []uint) (bool, error) {
+	if len(inbounds) > 0 {
+		if err := s.InboundService.UpdateInboundsUsers(tx, inbounds); err != nil {
+			return false, err
+		}
+	}
+	if len(endpoints) > 0 {
+		return s.EndpointService.RestartEndpoints(tx, endpoints)
+	}
+	return false, nil
 }

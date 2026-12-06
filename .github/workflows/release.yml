@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - build/combined-panel-v1
+      - test/endpoint-clients-v1
 
 concurrency:
   group: release-${{ github.ref }}
