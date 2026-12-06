@@ -46,6 +46,7 @@
     <QuicFields v-if="design?.quic" :data="endpoint" quic />
     <UdpNat v-if="design?.udpNat" :data="endpoint" />
     <Dial v-if="design?.dialVisible" :dial="endpoint" />
+    <Users v-if="hasUser" :clients="clients" :data="initUsers" />
     <details v-if="design?.extraFields.length" style="margin-top: 16px;">
       <summary>{{ $t('coreSchema.additional') }}</summary>
       <CoreExtraField v-for="extra in design.extraFields" :key="endpoint.type + extra.field.path" :data="endpoint" :field="extra" @dirty="setDirty(extra.field.path, $event)" />
@@ -62,6 +63,10 @@ import { endpointPresentation } from '@/core-schema/common-design.mjs'
 import MHint from '@/components/ui/MHint.vue'
 import Select from '@/components/ui/Select.vue'
 import { computed, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { push } from 'notivue'
+import Users from '@/components/forms/in/Users.vue'
+import { InitUsers, bindableClients, initUsersIncomplete, resolveInitUsers } from '@/types/clients'
 import Data from '@/store/modules/data'
 import HttpUtils from '@/plugins/httputil'
 import RandomUtil from '@/plugins/randomUtil'
@@ -107,8 +112,13 @@ const inTags = computed((): string[] => (Data().inbounds ?? []).filter((i: any) 
 const loading = ref(false)
 
 const isNew = computed(() => props.id === 0)
+const { t } = useI18n({ useScope: 'global' })
+const initUsers = ref<InitUsers>({ model: 'none', values: [] })
+const clients = computed(() => bindableClients(Data().clients ?? []))
+const hasUser = computed(() => isNew.value && ((access.value?.has('users') && endpoint.value.mode !== 'static_key') || (endpoint.value.type === EpTypes.Wireguard && endpoint.value.listen_port > 0)))
 
 const updateData = async (id: number) => {
+  initUsers.value = { model: 'none', values: [] }
   if (id > 0) {
     const newData = JSON.parse(props.data)
     endpoint.value = createEndpoint(newData.type, newData)
@@ -190,7 +200,9 @@ const saveChanges = async () => {
 
   // save data
   loading.value = true
-  const success = await Data().save('endpoints', props.id == 0 ? 'new' : 'edit', endpoint.value)
+  if (hasUser.value && initUsersIncomplete(initUsers.value)) { push.error({message:t('error.pickClients')}); loading.value=false; return }
+  const ids = hasUser.value ? resolveInitUsers(clients.value, initUsers.value) : []
+  const success = await Data().save('endpoints', props.id == 0 ? 'new' : 'edit', endpoint.value, ids)
   if (success) emit('close')
   loading.value = false
 }

@@ -15,6 +15,7 @@ type Endpoint struct {
 	Tls   *Tls `json:"tls" form:"tls" gorm:"foreignKey:TlsId;references:Id"`
 
 	Options json.RawMessage `json:"-" form:"-"`
+	OutJson json.RawMessage `json:"-" form:"-"`
 	Ext     json.RawMessage `json:"ext" form:"ext"`
 }
 
@@ -41,6 +42,8 @@ func (o *Endpoint) UnmarshalJSON(data []byte) error {
 	delete(raw, "tls")
 	o.Ext, _ = json.MarshalIndent(raw["ext"], "", "  ")
 	delete(raw, "ext")
+	delete(raw, "out_json")
+	delete(raw, "clientAssignable")
 
 	// Remaining fields
 	o.Options, err = json.MarshalIndent(raw, "", "  ")

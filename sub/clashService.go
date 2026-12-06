@@ -69,7 +69,9 @@ func (s *ClashService) GetClash(subId string) (*string, []string, error) {
 		return nil, nil, err
 	}
 
-	outbounds, outTags, links, err := s.getOutbounds(client.Config, inDatas, nodeRemark(&s.SettingService, client))
+	endpoints, err := assignedEndpointData(client)
+	if err != nil { return nil,nil,err }
+	outbounds, outTags, links, err := s.getOutbounds(client.Config, inDatas, nodeRemark(&s.SettingService, client), endpoints...)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -146,6 +148,15 @@ func (s *ClashService) ConvertToClashMeta(outbounds *[]map[string]interface{}, b
 		proxy["port"] = obMap["server_port"]
 
 		switch t {
+        case "wireguard":
+            peers,_:=obMap["peers"].([]interface{});if len(peers)!=1 { continue }
+            peer,_:=peers[0].(map[string]interface{})
+            addresses,_:=obMap["address"].([]string);if len(addresses)!=1 { continue }
+            proxy["server"]=peer["address"];proxy["port"]=peer["port"]
+            if ip:=strings.SplitN(addresses[0],"/",2)[0]; strings.Contains(ip,":") { proxy["ipv6"]=ip } else { proxy["ip"]=ip }
+            proxy["private-key"]=obMap["private_key"];proxy["public-key"]=peer["public_key"]
+            proxy["udp"]=true
+            if mtu,ok:=obMap["mtu"];ok { proxy["mtu"]=mtu }
 		case "vmess", "vless", "tuic":
 			proxy["uuid"] = obMap["uuid"]
 			if t == "vmess" {

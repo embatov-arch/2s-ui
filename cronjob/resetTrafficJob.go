@@ -119,11 +119,12 @@ func (s *ResetTrafficJob) Run() {
 	// restart dropped every connection on the panel, and left every QUIC client
 	// waiting out its idle timeout on a session the server had silently
 	// discarded. Only the inbounds of re-enabled clients change at all.
+	var endpointIDs []uint
 	resetErr, coreErr := s.ConfigService.ResetTraffic(func() ([]uint, error) {
 		return s.ConfigService.ClientService.ResetAllClientsTraffic(func(tx *gorm.DB) error {
 			return settings.ArmGlobalReset(tx, after.Unix(), want)
-		})
-	})
+		}, &endpointIDs)
+	}, &endpointIDs)
 	if resetErr != nil {
 		logger.Warning("ResetTrafficJob: reset all clients failed, retrying next tick: ", resetErr)
 		return

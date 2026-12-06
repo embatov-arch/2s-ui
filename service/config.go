@@ -467,16 +467,18 @@ func HoldCore(fn func()) {
 //
 // resetErr is reset's own, and means nothing changed; coreErr is a core the
 // fallback restart could not bring up.
-func (s *ConfigService) ResetTraffic(reset func() ([]uint, error)) (resetErr error, coreErr error) {
+func (s *ConfigService) ResetTraffic(reset func() ([]uint, error), endpointIDs ...*[]uint) (resetErr error, coreErr error) {
 	var updateErr error
+	var restart bool
 	HoldCore(func() {
 		var inboundIds []uint
 		inboundIds, resetErr = reset()
-		if resetErr == nil && len(inboundIds) > 0 {
-			updateErr = s.InboundService.UpdateInboundsUsers(database.GetDB(), inboundIds)
+		if resetErr == nil {
+			var endpoints []uint; if len(endpointIDs)>0 && endpointIDs[0]!=nil { endpoints=*endpointIDs[0] }
+			restart,updateErr=s.UpdateClientAccess(database.GetDB(),inboundIds,endpoints)
 		}
 	})
-	if resetErr != nil || updateErr == nil {
+	if resetErr != nil || (updateErr == nil && !restart) {
 		return resetErr, nil
 	}
 	logger.Warning("in-place user update after the traffic reset failed, restarting the core: ", updateErr)
@@ -695,12 +697,8 @@ func (s *ConfigService) Save(obj string, act string, data json.RawMessage, initU
 		write, err = s.ClientService.Save(tx, act, data, hostname)
 		if err == nil {
 			savedIds = write.Ids
-			if len(write.InboundIds) > 0 {
-				err = s.InboundService.UpdateInboundsUsers(tx, write.InboundIds)
-				if err != nil {
-					return nil, common.NewErrorf("failed to update users for inbounds: %v", err)
-				}
-			}
+			restartCore, err = s.UpdateClientAccess(tx, write.InboundIds, write.EndpointIds)
+            if err != nil { return nil, common.NewErrorf("failed to update client access: %v",err) }
 		}
 	case "tls":
 		restartCore, err = s.TlsService.Save(tx, act, data, hostname)
@@ -711,7 +709,7 @@ func (s *ConfigService) Save(obj string, act string, data json.RawMessage, initU
 	case "services":
 		err = s.ServicesService.Save(tx, act, data)
 	case "endpoints":
-		restartCore, err = s.EndpointService.Save(tx, act, data)
+		restartCore, err = s.EndpointService.Save(tx, act, data, initUsers, hostname)
 	case "config":
 		// Parsed above, ahead of the transaction; the rules against the
 		// tables here, inside it (checkBaseRuleActions).
@@ -827,4 +825,11 @@ func (s *ConfigService) GetChanges(actor string, chngKey string, count string) [
 		logger.Warning(err)
 	}
 	return chngs
+}
+
+// One access refresh path; use each existing native runtime operation.
+func (s *ConfigService) UpdateClientAccess(tx *gorm.DB, inbounds,endpoints []uint) (bool,error) {
+    if len(inbounds)>0 { if err:=s.InboundService.UpdateInboundsUsers(tx,inbounds);err!=nil { return false,err } }
+    if len(endpoints)>0 { return s.EndpointService.RestartEndpoints(tx,endpoints) }
+    return false,nil
 }

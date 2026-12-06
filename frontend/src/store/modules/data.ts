@@ -53,6 +53,12 @@ const Data = defineStore('Data', {
         ...(state.endpoints ?? []).filter((e: any) => e.listen_port > 0),
       ].map((o: any) => o.tag).filter((t: any) => t != null)
     },
+    clientEndpointItems(state) {
+      return (state.endpoints ?? []).filter((e: any) => e.clientAssignable).map((e: any) => ({
+        id: Number(e.id), tag: String(e.tag), type: String(e.type), port: e.listen_port ?? '',
+        online: state.onlines.inbound.includes(e.tag),
+      }))
+    },
     outboundTags(state): string[] {
       return [...(state.outbounds ?? []), ...(state.endpoints ?? [])]
         .map((o: any) => o.tag).filter((t: any) => t != null)

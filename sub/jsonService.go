@@ -58,7 +58,9 @@ func (j *JsonService) GetJson(subId string, format string) (*string, []string, e
 		return nil, nil, err
 	}
 
-	outbounds, outTags, links, err := j.getOutbounds(client.Config, inDatas, nodeRemark(&j.SettingService, client))
+	endpoints, err := assignedEndpointData(client)
+	if err != nil { return nil,nil,err }
+	outbounds, outTags, links, err := j.getOutbounds(client.Config, inDatas, nodeRemark(&j.SettingService, client), endpoints...)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -100,7 +102,14 @@ func (j *JsonService) GetJson(subId string, format string) (*string, []string, e
 		return nil, nil, err
 	}
 
-	jsonConfig["outbounds"] = outbounds
+	var clientEndpoints []map[string]interface{}
+    normalOutbounds:=make([]map[string]interface{},0,len(*outbounds))
+    for _,connection:=range *outbounds {
+        protocol,_:=connection["type"].(string)
+        if util.IsClientEndpointType(protocol) { clientEndpoints=append(clientEndpoints,connection) } else { normalOutbounds=append(normalOutbounds,connection) }
+    }
+    jsonConfig["outbounds"] = normalOutbounds
+    if len(clientEndpoints)>0 { jsonConfig["endpoints"]=clientEndpoints }
 
 	// Add other objects from settings.
 	//
@@ -178,7 +187,7 @@ type subCopy struct {
 	outs   []map[string]interface{}
 }
 
-func (j *JsonService) getOutbounds(clientConfig json.RawMessage, inbounds []*model.Inbound, clientRemark string) (*[]map[string]interface{}, *[]string, []detourLink, error) {
+func (j *JsonService) getOutbounds(clientConfig json.RawMessage, inbounds []*model.Inbound, clientRemark string, endpoints ...*model.Endpoint) (*[]map[string]interface{}, *[]string, []detourLink, error) {
 	var configs map[string]interface{}
 	var entries []*subEntry
 
@@ -332,6 +341,25 @@ func (j *JsonService) getOutbounds(clientConfig json.RawMessage, inbounds []*mod
 		entries = append(entries, &subEntry{inTag: tag, outbound: outbound, protocol: protocol, addrs: addrs})
 	}
 
+    for _, ep:=range endpoints {
+        if len(ep.OutJson)<5 { continue }
+        var connection map[string]interface{}
+        if err=json.Unmarshal(ep.OutJson,&connection);err!=nil { return nil,nil,nil,err }
+        protocol,_:=connection["type"].(string)
+        if !util.IsClientEndpointType(protocol) { continue }
+        credentials,_:=configs[ep.Type].(map[string]interface{})
+        if protocol=="wireguard" {
+            peer,_:=credentials[fmt.Sprint(ep.Id)].(map[string]interface{})
+            private,_:=peer["private_key"].(string);address,_:=peer["address"].(string)
+            if private==""||address=="" { continue }
+            connection["private_key"]=private;connection["address"]=[]string{address}
+        } else {
+            username,_:=credentials["username"].(string);password,_:=credentials["password"].(string)
+            if username==""||password=="" { continue }
+            connection["username"]=username;connection["password"]=password
+        }
+        entries=append(entries,&subEntry{inTag:ep.Tag,outbound:connection,protocol:protocol})
+    }
 	// Which entry each one dials through. A detour naming one of the client's
 	// own inbounds is the form the client tab writes: that inbound tag means
 	// nothing in the client's config, so it is rewritten from the link by
@@ -938,4 +966,16 @@ func nodeRemark(settings *service.SettingService, client *model.Client) string {
 		return ""
 	}
 	return client.Remark
+}
+
+// Only assigned endpoint IDs are loaded. The generator never reads the server
+// outbound table or generates credentials, and never copies server options.
+func assignedEndpointData(client *model.Client) ([]*model.Endpoint,error) {
+    if len(client.Endpoints)==0 { return nil,nil }
+    var ids []uint
+    if err:=json.Unmarshal(client.Endpoints,&ids);err!=nil { return nil,err }
+    if len(ids)==0 { return nil,nil }
+    var endpoints []*model.Endpoint
+    err:=database.GetDB().Where("id IN ?",ids).Find(&endpoints).Error
+    return endpoints,err
 }

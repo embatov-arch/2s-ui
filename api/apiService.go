@@ -674,9 +674,10 @@ func (a *ApiService) SetMaintenance(c *gin.Context) {
 }
 
 func (a *ApiService) ResetTraffic(c *gin.Context) {
+	var endpointIDs []uint
 	resetErr, coreErr := a.ConfigService.ResetTraffic(func() ([]uint, error) {
-		return a.ClientService.ResetAllClientsTraffic(nil)
-	})
+		return a.ClientService.ResetAllClientsTraffic(nil,&endpointIDs)
+	}, &endpointIDs)
 	if resetErr != nil {
 		jsonMsg(c, "resetTraffic", resetErr)
 		return

@@ -4,6 +4,9 @@ import (
 	"encoding/json"
 	"net/netip"
 	"strings"
+	"fmt"
+
+	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
 
 	"github.com/shenaba/2s-ui/util/common"
 
@@ -11,7 +14,80 @@ import (
 )
 
 // Fill Inbound's out_json
-func FillOutJson(i *model.Inbound, hostname string) error {
+func FillOutJson(object any, hostname string) error {
+    if ep, ok := object.(*model.Endpoint); ok {
+        raw, err := ep.MarshalJSON()
+        if err != nil { return err }
+        var server map[string]interface{}
+        if err = json.Unmarshal(raw, &server); err != nil { return err }
+        clientType := EndpointClientType(ep)
+        if clientType == "" { return fmt.Errorf("endpoint %s has no supported server-to-client configuration", ep.Tag) }
+        port, _ := AsInt64(server["listen_port"])
+        if port < 1 || port > 65535 || NormalizeHost(hostname) == "" { return fmt.Errorf("endpoint %s needs a listen port and a public host", ep.Tag) }
+        out := map[string]interface{}{"type": clientType, "tag": ep.Tag, "server": NormalizeHost(hostname), "server_port": port}
+        // Only fields with the same client-side meaning are carried across.
+        for _, key := range []string{"mtu", "udp_mapping", "udp_filtering", "udp_nat_max"} {
+            if val, ok := server[key]; ok { out[key] = val }
+        }
+        switch clientType {
+        case "wireguard":
+            secret, _ := server["private_key"].(string)
+            private, err := wgtypes.ParseKey(secret)
+            if err != nil { return fmt.Errorf("endpoint %s: invalid server key", ep.Tag) }
+            out["peers"] = []interface{}{map[string]interface{}{"address": NormalizeHost(hostname), "port": port, "public_key": private.PublicKey().String(), "allowed_ips": []string{"0.0.0.0/0", "::/0"}}}
+            delete(out, "server"); delete(out, "server_port")
+        case "masque-client":
+            if path, ok := server["path"]; ok { out["path"] = path }
+            if versions, ok := server["version"].([]interface{}); ok && len(versions) > 0 {
+                var version int64
+                for _, v := range versions { if n, ok := AsInt64(v); ok && n > version { version = n } }
+                if version > 0 { out["version"] = version }
+            } else if version, ok := AsInt64(server["version"]); ok && version > 0 { out["version"] = version }
+            if ep.Tls != nil { addTls(&out, ep.Tls) } else if serverTLS, ok := server["tls"].(map[string]interface{}); ok {
+                tls := map[string]interface{}{}
+                for _, key := range []string{"enabled", "server_name", "alpn", "min_version", "max_version", "certificate", "cipher_suites"} {
+                    if v, ok := serverTLS[key]; ok { tls[key] = v }
+                }
+                out["tls"] = tls
+            }
+            if serverTLS,ok:=server["tls"].(map[string]interface{});ok {
+                if auth,_:=serverTLS["client_authentication"].(string); auth!="" && auth!="no" && auth!="request" && auth!="verify-if-given" { return fmt.Errorf("endpoint %s requires individual client certificates",ep.Tag) }
+            }
+            if tls, ok := out["tls"].(map[string]interface{}); ok {
+                StripServerTlsFields(tls)
+                for _, key := range endpointOnlyTlsFields { delete(tls, key) }
+                NormalizeTlsServerName(tls)
+                // Client-side trust paths/private key paths belong to the server.
+                delete(tls, "certificate_path")
+            }
+        case "openvpn-client":
+            // Password-authenticated TLS servers only. A server requiring a
+            // client certificate or control-wrap key needs its own credential
+            // adapter; never give subscribers the server's private material.
+            tls, _ := server["tls"].(map[string]interface{})
+            verify, _ := tls["verify_client_certificate"].(string)
+            if verify != "none" && verify != "optional" { return fmt.Errorf("endpoint %s requires a client certificate; automatic password assignment is unavailable", ep.Tag) }
+            if tls["control_wrap"] != nil { return fmt.Errorf("endpoint %s uses an unsupported OpenVPN control wrap", ep.Tag) }
+            cert := tls["certificate"]
+            if cert == nil { return fmt.Errorf("endpoint %s needs a public inline certificate for automatic client trust", ep.Tag) }
+            clientTLS := map[string]interface{}{"certificate": cert, "remote_certificate_tls": "server"}
+            if ep.Tls != nil {
+                var template map[string]interface{}
+                if err = json.Unmarshal(ep.Tls.Client, &template); err != nil { return err }
+                if name := TlsServerName(template); name != "" { clientTLS["server_name"] = name }
+            }
+            out["tls"] = clientTLS
+            for _, key := range []string{"network", "cipher", "data_ciphers", "data_ciphers_fallback", "auth", "topology", "mss_fix", "mss_fix_disabled"} {
+                if v, ok := server[key]; ok { out[key] = v }
+            }
+            out["mode"] = "tls"
+        }
+        ep.OutJson, err = json.Marshal(out)
+        return err
+    }
+    i, ok := object.(*model.Inbound)
+    if !ok { return fmt.Errorf("unsupported connection object %T", object) }
+
 	switch i.Type {
 	// Listeners with no client half at all: they either accept nothing from
 	// outside (direct, tun, redirect, tproxy) or dial out to reach their own
@@ -576,4 +652,26 @@ func vmessOut(out *map[string]interface{}, inbound map[string]interface{}) {
 	if transport, ok := inbound["transport"]; ok {
 		(*out)["transport"] = transport
 	}
+}
+
+// EndpointClientType returns a supported server's client-side endpoint type.
+// A dial-only endpoint is never distributed as a server.
+func EndpointClientType(ep *model.Endpoint) string {
+    var options map[string]interface{}
+    if json.Unmarshal(ep.Options, &options) != nil { return "" }
+    switch ep.Type {
+    case "wireguard":
+        port, _ := AsInt64(options["listen_port"])
+        if port > 0 { return "wireguard" }
+    case "openvpn-server":
+        if options["mode"] != "static_key" { return "openvpn-client" }
+    case "masque-server":
+        return "masque-client"
+    }
+    return ""
+}
+
+func IsClientEndpointType(kind string) bool {
+    switch kind { case "wireguard", "openvpn-client", "masque-client": return true }
+    return false
 }
