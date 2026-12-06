@@ -54,7 +54,6 @@ jobs:
         run: npx --no-install vue-tsc --noEmit
 
   build-frontend:
-    if: ${{ false }}
     needs: tests
     runs-on: ubuntu-latest
     steps:
