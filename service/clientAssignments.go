@@ -95,40 +95,105 @@ func (s *ClientService) prepareEndpointCredentials(tx *gorm.DB, client *model.Cl
     return err
 }
 
-// AddEndpointsToClients uses the same initUsers IDs and bindable-client
-// restriction as AddInboundsToClients. Keep server runtime/subscription work
-// separate until the endpoint's credential adapter and revocation path exist.
-func (s *ClientService) AddEndpointsToClients(tx *gorm.DB, clientIDs, endpointIDs []uint) ([]uint, error) {
-    if len(clientIDs) == 0 || len(endpointIDs) == 0 { return nil, nil }
-    var clients []model.Client
-    if err := tx.Where("id IN ? AND "+bindableClientsWhere, clientIDs, clusterGroup).Find(&clients).Error; err != nil { return nil, err }
-    var bound []uint
-    for i := range clients {
-        client := &clients[i]
-        raw, added, err := addAssignedIDs(client.Endpoints, endpointIDs)
-        if err != nil { return nil, err }
-        if !added { continue }
-        client.Endpoints = raw
-        if err := s.prepareEndpointCredentials(tx, client); err != nil { return nil, err }
-        if err := tx.Model(client).Select("endpoints", "config").Updates(client).Error; err != nil { return nil, err }
-        bound = append(bound, client.Id)
-    }
-    return bound, nil
+// Separate ID namespaces, one assignment write path. These values also name
+// the existing columns; they are internal constants, never request strings.
+type assignmentKind string
+
+const (
+	assignmentInbound assignmentKind = "inbounds"
+	assignmentEndpoint assignmentKind = "endpoints"
+)
+
+func assignmentField(client *model.Client, kind assignmentKind) *json.RawMessage {
+	if kind == assignmentEndpoint { return &client.Endpoints }
+	return &client.Inbounds
 }
 
-// Explicit deletion/unassignment only. Never touch the inbound IDs, even when
-// an endpoint has the same numeric ID as an inbound.
-func (s *ClientService) RemoveEndpointFromClients(tx *gorm.DB, id uint) error {
-    var clients []model.Client
-    condition := "? IN (SELECT je.value FROM " + jsonsql.Each("clients.endpoints") + " AS je)"
-    if err := tx.Where(condition, id).Find(&clients).Error; err != nil { return err }
-    for i := range clients {
-        client := &clients[i]
-        raw, changed, err := removeAssignedID(client.Endpoints, id)
-        if err != nil { return err }
-        if changed {
-            if err := tx.Model(client).Update("endpoints", raw).Error; err != nil { return err }
-        }
-    }
-    return nil
+func (s *ClientService) addClientAssignments(tx *gorm.DB, kind assignmentKind, clientIDs, objectIDs []uint, hostname string) ([]uint, error) {
+	if len(clientIDs) == 0 || len(objectIDs) == 0 { return nil, nil }
+	if kind != assignmentInbound && kind != assignmentEndpoint { return nil, fmt.Errorf("invalid assignment kind %q", kind) }
+	columns := []string{"id", "config", string(kind)}
+	var inbounds []model.Inbound
+	localTags := map[string]bool{}
+	var remarkPrefix bool
+	if kind == assignmentInbound {
+		columns = append(columns, "links", "remark")
+		if err := tx.Model(model.Inbound{}).Preload("Tls").Where("id in ?", objectIDs).Find(&inbounds).Error; err != nil { return nil, err }
+		objectIDs = make([]uint, 0, len(inbounds))
+		for _, inbound := range inbounds {
+			objectIDs = append(objectIDs, inbound.Id)
+			localTags[inbound.Tag] = true
+		}
+		remarkPrefix = (&SettingService{}).SubRemarkPrefix(tx)
+	} else {
+		columns = append(columns, "name", "group", "master_id")
+	}
+	var clients []model.Client
+	if err := tx.Model(model.Client{}).Select(columns).Where("id in ? AND "+bindableClientsWhere, clientIDs, clusterGroup).Find(&clients).Error; err != nil { return nil, err }
+	var bound []uint
+	for i := range clients {
+		client := &clients[i]
+		field := assignmentField(client, kind)
+		raw, added, err := addAssignedIDs(*field, objectIDs)
+		if err != nil { return nil, err }
+		if !added { continue }
+		*field = raw
+		writeColumns := []string{string(kind)}
+		if kind == assignmentEndpoint {
+			if err = s.prepareEndpointCredentials(tx, client); err != nil { return nil, err }
+			writeColumns = append(writeColumns, "config")
+		} else {
+			// The existing inbound link encoding is unchanged. Endpoint links
+			// are not generated in this data-layer stage.
+			var clientLinks []map[string]string
+			newClientLinks := []map[string]string{}
+			json.Unmarshal(client.Links, &clientLinks)
+			for i := range inbounds {
+				inbound := &inbounds[i]
+				for _, uri := range inboundLinks(client.Config, inbound, hostname, linkRemark(remarkPrefix, client.Remark)) {
+					newClientLinks = append(newClientLinks, map[string]string{"remark": inbound.Tag, "type": "local", "uri": uri})
+				}
+			}
+			for _, link := range clientLinks {
+				if link["type"] != "local" || !localTags[link["remark"]] { newClientLinks = append(newClientLinks, link) }
+			}
+			client.Links, err = json.MarshalIndent(newClientLinks, "", "  ")
+			if err != nil { return nil, err }
+			writeColumns = append(writeColumns, "links")
+		}
+		if err = tx.Model(client).Select(writeColumns).Updates(client).Error; err != nil { return nil, err }
+		bound = append(bound, client.Id)
+	}
+	return bound, nil
+}
+
+// Only explicit object deletion/unassignment reaches this function. Do not
+// touch another object's ID namespace or rotate a client's credentials.
+func (s *ClientService) removeClientAssignment(tx *gorm.DB, kind assignmentKind, id uint, tag string) error {
+	if kind != assignmentInbound && kind != assignmentEndpoint { return fmt.Errorf("invalid assignment kind %q", kind) }
+	var clients []model.Client
+	condition := "? IN (SELECT je.value FROM " + jsonsql.Each("clients."+string(kind)) + " AS je)"
+	if err := tx.Where(condition, id).Find(&clients).Error; err != nil { return err }
+	for i := range clients {
+		client := &clients[i]
+		field := assignmentField(client, kind)
+		raw, changed, err := removeAssignedID(*field, id)
+		if err != nil { return err }
+		if !changed { continue }
+		*field = raw
+		writeColumns := []string{string(kind)}
+		if kind == assignmentInbound {
+			var clientLinks []map[string]string
+			newClientLinks := []map[string]string{}
+			json.Unmarshal(client.Links, &clientLinks)
+			for _, link := range clientLinks {
+				if link["type"] != "local" || link["remark"] != tag { newClientLinks = append(newClientLinks, link) }
+			}
+			client.Links, err = json.MarshalIndent(newClientLinks, "", "  ")
+			if err != nil { return err }
+			writeColumns = append(writeColumns, "links")
+		}
+		if err = tx.Model(client).Select(writeColumns).Updates(client).Error; err != nil { return err }
+	}
+	return nil
 }

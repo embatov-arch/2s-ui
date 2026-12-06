@@ -730,112 +730,11 @@ const bindableClientsWhere = "COALESCE(`group`, '') <> ?"
 //
 // Links are generated from the same inbound snapshots as subscriptions.
 func (s *ClientService) AddInboundsToClients(tx *gorm.DB, clientIds []uint, inboundIds []uint, hostname string) ([]uint, error) {
-	if len(clientIds) == 0 || len(inboundIds) == 0 {
-		return nil, nil
-	}
-	remarkPrefix := (&SettingService{}).SubRemarkPrefix(tx)
-	// Only what the links are built from and the two columns written back:
-	// node adoption can name every client, and a whole-row Save per client
-	// would also rewrite columns (traffic, enable) nothing here changed.
-	var clients []model.Client
-	err := tx.Model(model.Client{}).Select("id", "config", "inbounds", "links", "remark").
-		Where("id in ? AND "+bindableClientsWhere, clientIds, clusterGroup).Find(&clients).Error
-	if err != nil {
-		return nil, err
-	}
-	var inbounds []model.Inbound
-	err = tx.Model(model.Inbound{}).Preload("Tls").Where("id in ?", inboundIds).Find(&inbounds).Error
-	if err != nil {
-		return nil, err
-	}
-	var bound []uint
-	// Local inbounds whose links this call regenerates, by tag: a stale link
-	// under one of these remarks is replaced rather than kept beside the new.
-	localTags := map[string]bool{}
-	for i := range inbounds {
-		localTags[inbounds[i].Tag] = true
-	}
-	for _, client := range clients {
-		var ids []uint
-		for i := range inbounds { ids = append(ids, inbounds[i].Id) }
-		var added bool
-		client.Inbounds, added, err = addAssignedIDs(client.Inbounds, ids)
-		if err != nil { return nil, err }
-		if !added { continue }
-		// Add links
-		var clientLinks []map[string]string
-		newClientLinks := []map[string]string{}
-		json.Unmarshal(client.Links, &clientLinks)
-		for i := range inbounds {
-			inbound := &inbounds[i]
-			newLinks := inboundLinks(client.Config, inbound, hostname, linkRemark(remarkPrefix, client.Remark))
-			for _, newLink := range newLinks {
-				newClientLinks = append(newClientLinks, map[string]string{
-					"remark": inbound.Tag,
-					"type":   "local",
-					"uri":    newLink,
-				})
-			}
-		}
-		for _, clientLink := range clientLinks {
-			if clientLink["type"] != "local" || !localTags[clientLink["remark"]] {
-				newClientLinks = append(newClientLinks, clientLink)
-			}
-		}
-
-		client.Links, err = json.MarshalIndent(newClientLinks, "", "  ")
-		if err != nil {
-			return nil, err
-		}
-		err = tx.Model(&client).Select("inbounds", "links").Updates(&client).Error
-		if err != nil {
-			return nil, err
-		}
-		bound = append(bound, client.Id)
-	}
-	return bound, nil
+	return s.addClientAssignments(tx, assignmentInbound, clientIds, inboundIds, hostname)
 }
 
 func (s *ClientService) UpdateClientsOnInboundDelete(tx *gorm.DB, id uint, tag string) error {
-	var clientIds []uint
-	err := tx.Raw("SELECT clients.id FROM clients, "+jsonsql.Each("clients.inbounds")+" AS je WHERE je.value = ?", id).Scan(&clientIds).Error
-	if err != nil {
-		return err
-	}
-	if len(clientIds) == 0 {
-		return nil
-	}
-	var clients []model.Client
-	err = tx.Model(model.Client{}).Where("id IN ?", clientIds).Find(&clients).Error
-	if err != nil {
-		return err
-	}
-	for _, client := range clients {
-		client.Inbounds, _, err = removeAssignedID(client.Inbounds, id)
-		if err != nil {
-			return err
-		}
-		// Remove only the generated links for this inbound.
-		var clientLinks []map[string]string
-		newClientLinks := []map[string]string{}
-		json.Unmarshal(client.Links, &clientLinks)
-		for _, clientLink := range clientLinks {
-			remark := clientLink["remark"]
-			if clientLink["type"] == "local" && remark == tag {
-				continue
-			}
-			newClientLinks = append(newClientLinks, clientLink)
-		}
-		client.Links, err = json.MarshalIndent(newClientLinks, "", "  ")
-		if err != nil {
-			return err
-		}
-		err = tx.Model(&client).Select("inbounds", "links").Updates(&client).Error
-		if err != nil {
-			return err
-		}
-	}
-	return nil
+	return s.removeClientAssignment(tx, assignmentInbound, id, tag)
 }
 
 func (s *ClientService) UpdateLinksByInboundChange(tx *gorm.DB, inbounds *[]model.Inbound, hostname string, oldTag string) error {
