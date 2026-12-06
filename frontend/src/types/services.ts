@@ -22,7 +22,7 @@ interface SrvBasics extends Listen {
 
 export type Srv = SrvBasics & Record<string, any>
 
-const defaultValues: Record<SrvType, Partial> = {
+const defaultValues: Record<SrvType, Partial<Srv>> = {
   derp: { type: 'derp', config_path: '', tls_id:0 },
   resolved: { type: 'resolved', listen: '::', listen_port: 53 },
   'ssm-api': { type: 'ssm-api', tls_id: 0, servers: {} },

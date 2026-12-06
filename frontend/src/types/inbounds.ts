@@ -78,7 +78,7 @@ interface InboundBasics extends Listen {
 export type Inbound = InboundBasics & NativeOptions
 
 // Create defaultValues object dynamically
-const defaultValues: Record<InType, Partial> = {
+const defaultValues: Record<InType, Partial<Inbound>> = {
   direct: { type: InTypes.Direct },
   mixed: { type: InTypes.Mixed },
   socks: { type: InTypes.SOCKS },
