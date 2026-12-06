@@ -92,6 +92,9 @@
         </label>
       </div>
     </Field>
+    <Field v-if="endpointItems.length" :label="$t('ui.nav.endpoints')">
+      <InboundsSelect v-model="bulkData.clientEndpoints" :items="endpointItems" />
+    </Field>
   </MDrawer>
 </template>
 
@@ -104,6 +107,7 @@ import RandomUtil from '@/plugins/randomUtil'
 import { Client, createClient, randomConfigs } from '@/types/clients'
 import MDrawer from '@/components/ui/MDrawer.vue'
 import Field from '@/components/ui/Field.vue'
+import InboundsSelect from '@/components/ui/InboundsSelect.vue'
 import Btn from '@/components/ui/Btn.vue'
 import Ico from '@/components/ui/Ico.vue'
 import Chip from '@/components/ui/Chip.vue'
@@ -126,11 +130,13 @@ type PatternPart = string | { title: string; value: string }
 
 const count = ref(1)
 const loading = ref(false)
+const endpointItems = computed(() => Data().clientEndpointItems)
 const bulkData = ref({
   name: [] as PatternPart[],
   desc: [] as PatternPart[],
   group: '',
   clientInbounds: [] as number[],
+  clientEndpoints: [] as number[],
   expiry: 0,
   Volume: 0,
   limitIp: 0,
@@ -204,6 +210,7 @@ const resetData = () => {
     desc: [],
     group: '',
     clientInbounds: [],
+    clientEndpoints: [],
     expiry: 0,
     Volume: 0,
     limitIp: 0,
@@ -252,6 +259,7 @@ const saveChanges = async () => {
       name: name,
       config: randomConfigs(name),
       inbounds: bulkData.value.clientInbounds.length > 0 ? bulkData.value.clientInbounds.sort() : [],
+      endpoints: [...bulkData.value.clientEndpoints],
       links: [],
       volume: bulkData.value.Volume * (1024 ** 3),
       limitIp: bulkData.value.limitIp > 0 ? Math.floor(bulkData.value.limitIp) : 0,

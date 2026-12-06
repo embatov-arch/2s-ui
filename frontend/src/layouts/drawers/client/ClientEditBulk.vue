@@ -71,6 +71,9 @@
       <MHint>{{ $t('confirm') }}</MHint>
     </div>
 
+    <Field v-if="(actionMode === 'add_inbounds' || actionMode === 'remove_inbounds') && endpointItems.length" :label="$t('ui.nav.endpoints')">
+      <InboundsSelect v-model="editData.endpointTags" :items="endpointItems" />
+    </Field>
     <hr class="form-divider" />
 
     <!-- target clients (legacy components/Users.vue selection model) -->
@@ -111,6 +114,7 @@ import Data from '@/store/modules/data'
 import { Client } from '@/types/clients'
 import MDrawer from '@/components/ui/MDrawer.vue'
 import Field from '@/components/ui/Field.vue'
+import InboundsSelect from '@/components/ui/InboundsSelect.vue'
 import Check from '@/components/ui/Check.vue'
 import SwitchLabel from '@/components/ui/SwitchLabel.vue'
 import SectionLabel from '@/components/ui/SectionLabel.vue'
@@ -129,12 +133,14 @@ const emit = defineEmits<{ close: [] }>()
 const { t } = useI18n({ useScope: 'global' })
 
 const loading = ref(false)
+const endpointItems = computed(() => Data().clientEndpointItems)
 const actionMode = ref('change_limits')
 const editData = ref({
   enable: true,
   addDays: 0,
   addVolume: 0,
   inboundTags: [] as number[],
+  endpointTags: [] as number[],
   autoReset: true,
   resetDays: 0,
   resetDayOfMonth: 1,
@@ -180,6 +186,7 @@ const inboundItems = computed(() => props.inboundTags.map((it) => {
 
 const onActionChange = () => {
   editData.value.inboundTags = []
+  editData.value.endpointTags = []
 }
 const toggleInbound = (id: number) => {
   const list = editData.value.inboundTags
@@ -231,11 +238,13 @@ const saveChanges = async () => {
           }
         })
         c.inbounds = c.inbounds.sort()
+        c.endpoints = [...new Set([...(c.endpoints ?? []), ...editData.value.endpointTags])]
       })
       break
     case 'remove_inbounds':
       targetClients.forEach((c: Client) => {
         c.inbounds = (c.inbounds ?? []).filter((i: number) => !editData.value.inboundTags.includes(i))
+        c.endpoints = (c.endpoints ?? []).filter(i => !editData.value.endpointTags.includes(i))
       })
       break
     case 'reset_policy': {
@@ -267,7 +276,7 @@ watch(() => props.visible, (v) => {
   if (v) {
     actionMode.value = 'change_limits'
     editData.value = {
-      enable: true, addDays: 0, addVolume: 0, inboundTags: [],
+      enable: true, addDays: 0, addVolume: 0, inboundTags: [], endpointTags: [],
       autoReset: true, resetDays: 0, resetDayOfMonth: 1,
     }
     selectedClients.value = (props.selected && props.selected.length > 0)

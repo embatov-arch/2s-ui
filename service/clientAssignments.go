@@ -42,59 +42,6 @@ func removeAssignedID(raw json.RawMessage, id uint) (json.RawMessage, bool, erro
     return out, true, err
 }
 
-// prepareEndpointCredentials preserves the existing protocol credential map.
-// A password-user server uses the same username/password shape as mixed,
-// socks, http and naive. Existing keys are never rotated on assignment.
-// No runtime endpoint is modified in this data-layer stage.
-func (s *ClientService) prepareEndpointCredentials(tx *gorm.DB, client *model.Client) error {
-    ids, err := assignedIDs(client.Endpoints)
-    if err != nil { return err }
-    if len(ids) == 0 { return nil }
-    if client.MasterId != 0 || client.Group == clusterGroup {
-        return fmt.Errorf("endpoint assignments belong to local clients")
-    }
-    var endpoints []model.Endpoint
-    if err := tx.Where("id IN ?", ids).Find(&endpoints).Error; err != nil { return err }
-    configs := map[string]map[string]any{}
-    if len(client.Config) != 0 {
-        if err := json.Unmarshal(client.Config, &configs); err != nil { return err }
-    }
-    if configs == nil { configs = map[string]map[string]any{} }
-    byID := make(map[uint]model.Endpoint, len(endpoints))
-    for _, ep := range endpoints { byID[ep.Id] = ep }
-    seen := map[uint]bool{}
-    unique := []uint{}
-    changed := false
-    for _, id := range ids {
-        if seen[id] { continue }
-        seen[id] = true
-        unique = append(unique, id)
-        ep, ok := byID[id]
-        if !ok { return fmt.Errorf("endpoint %d not found", id) }
-        if !corePtr.EndpointHasPasswordUsers(ep.Type) {
-            return fmt.Errorf("endpoint %s has no native username/password user table", ep.Tag)
-        }
-        var options map[string]any
-        if err := json.Unmarshal(ep.Options, &options); err != nil { return err }
-        if options["mode"] == "static_key" { return fmt.Errorf("endpoint %s does not authenticate users in static_key mode", ep.Tag) }
-        cfg := configs[ep.Type]
-        if cfg == nil { cfg = map[string]any{}; configs[ep.Type] = cfg }
-        if pass, _ := cfg["password"].(string); pass == "" {
-            pass, err := randomKey(32)
-            if err != nil { return err }
-            cfg["password"] = pass
-            changed = true
-        }
-        if cfg["username"] != client.Name { cfg["username"] = client.Name; changed = true }
-    }
-    if len(unique) != len(ids) {
-        client.Endpoints, err = json.Marshal(unique)
-        if err != nil { return err }
-    }
-    if changed { client.Config, err = json.Marshal(configs) }
-    return err
-}
-
 // Separate ID namespaces, one assignment write path. These values also name
 // the existing columns; they are internal constants, never request strings.
 type assignmentKind string
@@ -140,7 +87,7 @@ func (s *ClientService) addClientAssignments(tx *gorm.DB, kind assignmentKind, c
 		*field = raw
 		writeColumns := []string{string(kind)}
 		if kind == assignmentEndpoint {
-			if err = s.prepareEndpointCredentials(tx, client); err != nil { return nil, err }
+			if err = prepareClientConfig(tx, client, hostname); err != nil { return nil, err }
 			writeColumns = append(writeColumns, "config")
 		} else {
 			// The existing inbound link encoding is unchanged. Endpoint links
@@ -196,4 +143,12 @@ func (s *ClientService) removeClientAssignment(tx *gorm.DB, kind assignmentKind,
 		if err = tx.Model(client).Select(writeColumns).Updates(client).Error; err != nil { return err }
 	}
 	return nil
+}
+
+func collectAssignedEndpoints(targets []*[]uint, raw json.RawMessage) {
+    ids,err:=assignedIDs(raw);if err!=nil { return }
+    for _, target:=range targets { if target==nil { continue }; for _,id:=range ids {
+        found:=false;for _,held:=range *target { if held==id { found=true;break } }
+        if !found { *target=append(*target,id) }
+    } }
 }

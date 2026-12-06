@@ -40,6 +40,7 @@
     <OpenConnect v-if="endpoint.type == epTypes.OpenConnect" :data="endpoint" />
     <OpenVpn v-if="isOpenVpn" :data="endpoint" />
     <Dial v-if="!NoDial.includes(endpoint.type)" :dial="endpoint" />
+    <Users v-if="hasUser" :clients="clients" :data="initUsers" />
   </MDrawer>
 </template>
 
@@ -47,6 +48,10 @@
 import { provide as provideProtocolEditor } from 'vue'
 import Select from '@/components/ui/Select.vue'
 import { computed, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { push } from 'notivue'
+import Users from '@/components/forms/in/Users.vue'
+import { InitUsers, bindableClients, initUsersIncomplete, resolveInitUsers } from '@/types/clients'
 import Data from '@/store/modules/data'
 import HttpUtils from '@/plugins/httputil'
 import RandomUtil from '@/plugins/randomUtil'
@@ -87,8 +92,15 @@ const loading = ref(false)
 const isNew = computed(() => props.id === 0)
 const typeOptions = computed((): [string | number, string][] =>
   Object.entries(EpTypes).map(([key, value]): [string | number, string] => [value, key]))
+const { t } = useI18n({ useScope: 'global' })
+const initUsers = ref<InitUsers>({ model: 'none', values: [] })
+const clients = computed(() => bindableClients(Data().clients ?? []))
+const hasUser = computed(() => isNew.value && (
+  (endpoint.value.type === EpTypes.OpenVPNServer && (endpoint.value as any).mode !== 'static_key') ||
+  (endpoint.value.type === EpTypes.Wireguard && (endpoint.value as any).listen_port > 0)))
 
 const updateData = async (id: number) => {
+  initUsers.value = { model: 'none', values: [] }
   if (id > 0) {
     const newData = JSON.parse(props.data)
     endpoint.value = createEndpoint(newData.type, newData)
@@ -168,7 +180,9 @@ const saveChanges = async () => {
 
   // save data
   loading.value = true
-  const success = await Data().save('endpoints', props.id == 0 ? 'new' : 'edit', endpoint.value)
+  if (hasUser.value && initUsersIncomplete(initUsers.value)) { push.error({message:t('error.pickClients')}); loading.value=false; return }
+  const ids = hasUser.value ? resolveInitUsers(clients.value, initUsers.value) : []
+  const success = await Data().save('endpoints', props.id == 0 ? 'new' : 'edit', endpoint.value, ids)
   if (success) emit('close')
   loading.value = false
 }

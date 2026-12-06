@@ -12,6 +12,7 @@ export interface Client {
 	name: string
 	config?: Config
 	inbounds: number[]
+  endpoints?: number[]
   links?: Link[]
 	volume: number
 	expiry: number
@@ -34,6 +35,7 @@ const defaultClient: Client = {
   name: "",
   config: {},
   inbounds: [],
+  endpoints: [],
   links: [],
   volume: 0,
   expiry: 0,
@@ -85,6 +87,8 @@ export function shuffleConfigs(configs: Config, key?: string) {
       case "trojan":
       case "naive":
       case "hysteria2":
+      case "openvpn-server":
+      case "masque-server":
         configs[k].password = RandomUtil.randomSeq(10)
         break
       case "shadowsocks":
@@ -249,6 +253,7 @@ export function createClient<T extends Client>(json?: Partial<T>): Client {
   // Older servers stored `null` here once a client's last inbound (or link) was
   // deleted, and spreading it over the defaults keeps the null (issue #264).
   if (!Array.isArray(defaultObject.inbounds)) defaultObject.inbounds = []
+  if (!Array.isArray(defaultObject.endpoints)) defaultObject.endpoints = []
   if (!Array.isArray(defaultObject.links)) defaultObject.links = []
 
   // Add missing config

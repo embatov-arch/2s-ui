@@ -24,7 +24,7 @@ func TestSharedClientAssignments(t *testing.T) {
 func TestEndpointAssignmentsPreserveInboundIDsAndCredentials(t *testing.T) {
     db := newTestDB(t)
     if err := db.AutoMigrate(&model.Endpoint{}); err != nil { t.Fatal(err) }
-    ep := model.Endpoint{Type:"openvpn-server",Tag:"vpn",Options:json.RawMessage(`{"mode":"tls"}`)}
+    ep := model.Endpoint{Type:"openvpn-server",Tag:"vpn",Options:json.RawMessage(`{"mode":"tls","listen_port":1194,"tls":{"verify_client_certificate":"none","certificate":["test-public-certificate"]}}`)}
     if err := db.Create(&ep).Error; err != nil { t.Fatal(err) }
     client := model.Client{Name:"alice",Enable:true,Config:json.RawMessage(`{"mixed":{"username":"alice","password":"old"}}`),Inbounds:json.RawMessage(`[1]`),Links:json.RawMessage(`[]`)}
     if err := db.Create(&client).Error; err != nil { t.Fatal(err) }
@@ -58,4 +58,22 @@ func TestEndpointAssignmentsPreserveInboundIDsAndCredentials(t *testing.T) {
     if err != nil || !reflect.DeepEqual(ids,[]uint{inbound.Id}) { t.Fatal("inbound assignment failed") }
     ids, err = assignedIDs(got.Endpoints)
     if err != nil || !reflect.DeepEqual(ids,[]uint{ep.Id}) { t.Fatal("inbound assignment changed endpoint assignment") }
+}
+
+func TestManagedEndpointUserTableFollowsClientEnable(t *testing.T) {
+    db := newTestDB(t)
+    if err := db.AutoMigrate(&model.Endpoint{}); err != nil { t.Fatal(err) }
+    client := model.Client{Name:"alice",Enable:true,Config:json.RawMessage(`{"openvpn-server":{"username":"alice","password":"test-secret"}}`),Endpoints:json.RawMessage(`[7]`),Inbounds:json.RawMessage(`[]`),Links:json.RawMessage(`[]`)}
+    if err:=db.Create(&client).Error;err!=nil {t.Fatal(err)}
+    raw:=[]byte(`{"type":"openvpn-server","tag":"vpn"}`)
+    check:=func(want string) {
+        got,err:=(&InboundService{}).addAssignedUsers(db,raw,7,"openvpn-server",assignmentEndpoint,true)
+        if err!=nil {t.Fatal(err)}
+        var cfg struct {Users []struct {Username string `json:"username"`} `json:"users"`}
+        if err=json.Unmarshal(got,&cfg);err!=nil {t.Fatal(err)}
+        if len(cfg.Users)!=1 || cfg.Users[0].Username!=want {t.Fatalf("unexpected user table: %s",got)}
+    }
+    check("alice")
+    if err:=db.Model(&client).Update("enable",false).Error;err!=nil {t.Fatal(err)}
+    check("__sui_no_assigned_clients__")
 }

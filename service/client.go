@@ -89,12 +89,15 @@ func (s *ClientService) GetAllWithConfig() (*[]model.Client, error) {
 type ClientWrite struct {
 	Ids        []uint
 	InboundIds []uint
+	EndpointIds []uint
 }
 
 func (s *ClientService) Save(tx *gorm.DB, act string, data json.RawMessage, hostname string) (*ClientWrite, error) {
 	var err error
 	var inboundIds []uint
 	var savedIds []uint
+	var endpointIds []uint
+	collectEndpoints := func(raw json.RawMessage) { ids, _ := assignedIDs(raw); endpointIds = common.UnionUintArray(endpointIds, ids) }
 
 	switch act {
 	case "new", "edit":
@@ -123,6 +126,7 @@ func (s *ClientService) Save(tx *gorm.DB, act string, data json.RawMessage, host
 			if err = tx.Model(model.Client{}).Where("id = ?", ref.Id).First(&client).Error; err != nil {
 				return nil, err
 			}
+			collectEndpoints(client.Endpoints)
 			stored = &model.Client{
 				Name: client.Name, MasterId: client.MasterId, CreatedAt: client.CreatedAt, OnlineAt: client.OnlineAt,
 				DelayStart: client.DelayStart, AutoReset: client.AutoReset, ResetDays: client.ResetDays,
@@ -199,10 +203,10 @@ func (s *ClientService) Save(tx *gorm.DB, act string, data json.RawMessage, host
 				return nil, err
 			}
 		}
-		if err = s.prepareEndpointCredentials(tx, &client); err != nil { return nil, err }
-		if err = setConfigIdentity(&client); err != nil {
+		if err = prepareClientConfig(tx, &client, hostname); err != nil {
 			return nil, err
 		}
+		collectEndpoints(client.Endpoints)
 		err = s.updateLinksWithFixedInbounds(tx, []*model.Client{&client}, hostname)
 		if err != nil {
 			return nil, err
@@ -278,11 +282,13 @@ func (s *ClientService) Save(tx *gorm.DB, act string, data json.RawMessage, host
 			return nil, common.NewErrorf("client name %q already exists", taken[0])
 		}
 		loc := panelLocation()
+		var prepared []*model.Client
 		for _, client := range clients {
-			if err = s.prepareEndpointCredentials(tx, client); err != nil { return nil, err }
-			if err = setConfigIdentity(client); err != nil {
+			if err = prepareClientConfig(tx, client, hostname, prepared...); err != nil {
 				return nil, err
 			}
+			prepared = append(prepared, client)
+			collectEndpoints(client.Endpoints)
 			client.CreatedAt = now
 			alignNextReset(client, nil, now, loc)
 			var ids []uint
@@ -350,15 +356,20 @@ func (s *ClientService) Save(tx *gorm.DB, act string, data json.RawMessage, host
 				return nil, err
 			}
 		}
+		var prepared []*model.Client
 		for _, client := range clients {
+			var old model.Client
+			if err = tx.Model(model.Client{}).Select("endpoints").Where("id = ?", client.Id).First(&old).Error; err != nil { return nil, err }
+			collectEndpoints(old.Endpoints)
 			changedInboundIds, err := s.findInboundsChanges(tx, client, true)
 			if err != nil {
 				return nil, err
 			}
-			if err = s.prepareEndpointCredentials(tx, client); err != nil { return nil, err }
-			if err = setConfigIdentity(client); err != nil {
+			if err = prepareClientConfig(tx, client, hostname, prepared...); err != nil {
 				return nil, err
 			}
+			prepared = append(prepared, client)
+			collectEndpoints(client.Endpoints)
 			if err = s.preserveServerManagedFields(tx, client); err != nil {
 				return nil, err
 			}
@@ -485,6 +496,7 @@ func (s *ClientService) Save(tx *gorm.DB, act string, data json.RawMessage, host
 			if err != nil {
 				return nil, err
 			}
+			collectEndpoints(client.Endpoints)
 			var clientInbounds []uint
 			err = json.Unmarshal(client.Inbounds, &clientInbounds)
 			if err != nil {
@@ -511,6 +523,7 @@ func (s *ClientService) Save(tx *gorm.DB, act string, data json.RawMessage, host
 		if err != nil {
 			return nil, err
 		}
+		collectEndpoints(client.Endpoints)
 		err = json.Unmarshal(client.Inbounds, &inboundIds)
 		if err != nil {
 			return nil, err
@@ -527,7 +540,7 @@ func (s *ClientService) Save(tx *gorm.DB, act string, data json.RawMessage, host
 		return nil, common.NewErrorf("unknown action: %s", act)
 	}
 
-	return &ClientWrite{Ids: savedIds, InboundIds: inboundIds}, nil
+	return &ClientWrite{Ids: savedIds, InboundIds: inboundIds, EndpointIds: endpointIds}, nil
 }
 
 func clientIds(clients []*model.Client) []uint {
@@ -792,7 +805,7 @@ func (s *ClientService) UpdateLinksByInboundChange(tx *gorm.DB, inbounds *[]mode
 // re-enable inside ResetClients — a round that only re-enables still has to
 // reach the nodes, or they keep rejecting a paid-up user. With cluster totals
 // folded into up/down, the quota check is already a whole-cluster judgement.
-func (s *ClientService) DepleteClients() ([]uint, []string, error) {
+func (s *ClientService) DepleteClients(endpointIDs ...*[]uint) ([]uint, []string, error) {
 	var err error
 	var clients []model.Client
 	var changes []model.Changes
@@ -844,7 +857,7 @@ func (s *ClientService) DepleteClients() ([]uint, []string, error) {
 	}()
 
 	// Reset clients
-	inboundIds, enableChanged, marked, err = s.ResetClients(tx, dt, loc)
+	inboundIds, enableChanged, marked, err = s.ResetClients(tx, dt, loc, endpointIDs...)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -863,6 +876,7 @@ func (s *ClientService) DepleteClients() ([]uint, []string, error) {
 		json.Unmarshal(client.Inbounds, &userInbounds)
 		// Find changed inbounds
 		inboundIds = common.UnionUintArray(inboundIds, userInbounds)
+		collectAssignedEndpoints(endpointIDs,client.Endpoints)
 		changes = append(changes, model.Changes{
 			DateTime: dt,
 			Actor:    "DepleteJob",
@@ -1355,7 +1369,7 @@ func alignNextReset(client, stored *model.Client, dt int64, loc *time.Location) 
 // loc is the panel's configured timezone, which only the monthly mode reads: a
 // day-of-month boundary is a local midnight, while a plain N-day period is
 // arithmetic on an absolute timestamp and has no calendar to align to.
-func (s *ClientService) ResetClients(tx *gorm.DB, dt int64, loc *time.Location) ([]uint, []string, bool, error) {
+func (s *ClientService) ResetClients(tx *gorm.DB, dt int64, loc *time.Location, endpointIDs ...*[]uint) ([]uint, []string, bool, error) {
 	var err error
 	var resetClients, allClients []*model.Client
 	var changes []model.Changes
@@ -1423,6 +1437,7 @@ func (s *ClientService) ResetClients(tx *gorm.DB, dt int64, loc *time.Location) 
 			var clientInboundIds []uint
 			json.Unmarshal(client.Inbounds, &clientInboundIds)
 			inboundIds = common.UnionUintArray(inboundIds, clientInboundIds)
+			collectAssignedEndpoints(endpointIDs,client.Endpoints)
 		}
 	}
 	trafficIDs := make([]uint, 0, len(resetClients))
@@ -1472,7 +1487,7 @@ func (s *ClientService) ResetClients(tx *gorm.DB, dt int64, loc *time.Location) 
 // there: written apart, a failed write left the boundary in the past, and the
 // job, polled every minute, reset everyone again on each tick until one
 // succeeded.
-func (s *ClientService) ResetAllClientsTraffic(within func(tx *gorm.DB) error) ([]uint, error) {
+func (s *ClientService) ResetAllClientsTraffic(within func(tx *gorm.DB) error, endpointIDs ...*[]uint) ([]uint, error) {
 	db := database.GetDB()
 	dt := time.Now().Unix()
 	var inboundIds []uint
@@ -1482,13 +1497,14 @@ func (s *ClientService) ResetAllClientsTraffic(within func(tx *gorm.DB) error) (
 		// Read in the same transaction as the update, so a client the deplete
 		// job disables in between is either in both or in neither.
 		var disabled []model.Client
-		if err := tx.Model(model.Client{}).Select("inbounds").Where("enable = false").Find(&disabled).Error; err != nil {
+		if err := tx.Model(model.Client{}).Select("inbounds", "endpoints").Where("enable = false").Find(&disabled).Error; err != nil {
 			return err
 		}
 		for _, client := range disabled {
 			var userInbounds []uint
 			json.Unmarshal(client.Inbounds, &userInbounds)
 			inboundIds = common.UnionUintArray(inboundIds, userInbounds)
+			collectAssignedEndpoints(endpointIDs,client.Endpoints)
 		}
 
 		result := tx.Model(model.Client{}).
@@ -1543,29 +1559,6 @@ func (s *ClientService) ResetAllClientsTraffic(within func(tx *gorm.DB) error) (
 		SetLastUpdate(dt)
 	}
 	return inboundIds, nil
-}
-
-func setConfigIdentity(client *model.Client) error {
-	if client.Name == "" || len(client.Config) < 2 {
-		return nil
-	}
-	var configs map[string]map[string]interface{}
-	if err := json.Unmarshal(client.Config, &configs); err != nil {
-		return err
-	}
-	for _, cfg := range configs {
-		if _, ok := cfg["name"]; ok {
-			cfg["name"] = client.Name
-		} else if _, ok := cfg["username"]; ok {
-			cfg["username"] = client.Name
-		}
-	}
-	newConfig, err := json.Marshal(configs)
-	if err != nil {
-		return err
-	}
-	client.Config = newConfig
-	return nil
 }
 
 func (s *ClientService) findInboundsChanges(tx *gorm.DB, client *model.Client, fillOmitted bool) ([]uint, error) {

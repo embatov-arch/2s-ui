@@ -58,6 +58,9 @@
         <Field :hint="$t('ui.selectInbounds')">
           <InboundsSelect v-model="client.inbounds" :items="inboundItems" />
         </Field>
+        <Field v-if="endpointItems.length || (client.endpoints ?? []).length" :label="$t('ui.nav.endpoints')">
+          <InboundsSelect v-model="selectedEndpoints" :items="endpointItems" />
+        </Field>
 
         <hr class="form-divider" />
 
@@ -263,6 +266,8 @@ const tab = ref('general')
 const loading = ref(false)
 const client = ref<Client>(createClient())
 const clientConfig = ref<any>({})
+const endpointItems = computed(() => Data().clientEndpointItems)
+const selectedEndpoints = computed({get: () => client.value.endpoints ?? [], set: (ids: number[]) => { client.value.endpoints = ids }})
 const extLinks = ref<Link[]>([])
 const subLinks = ref<Link[]>([])
 const localLinks = computed(() => client.value.links?.filter((l) => l.type == 'local') ?? [])
