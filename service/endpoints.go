@@ -177,6 +177,11 @@ func (s *EndpointService) Save(tx *gorm.DB, act string, data json.RawMessage) (r
 				return false, err
 			}
 		}
+		var old model.Endpoint
+		if err = tx.Model(model.Endpoint{}).Select("id").Where("tag = ?", tag).Scan(&old).Error; err != nil { return false, err }
+		if old.Id != 0 {
+			if err = (&ClientService{}).RemoveEndpointFromClients(tx, old.Id); err != nil { return false, err }
+		}
 		err = tx.Where("tag = ?", tag).Delete(model.Endpoint{}).Error
 		if err != nil {
 			return false, err
